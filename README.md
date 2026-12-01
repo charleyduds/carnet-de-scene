@@ -54,3 +54,4 @@ Les champs `text` sont conservés tels quels. L'API ne modifie pas les paroles n
 ## État de cette livraison
 
 C'est le socle serveur, pas encore l'interface publique QR ni le tableau de bord visuel. La prochaine étape sera de raccorder l'interface actuelle à ces routes, puis de construire les écrans public et artiste. L'application existante reste intacte.
+Dernière vérification de configuration Cloudflare : 1 décembre 2026.
