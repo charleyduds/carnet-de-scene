@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111827">
+  <title>Carnet de scène · Concert</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #111827;
+      color: #f9fafb;
+      font-family: system-ui, sans-serif;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: #111827;
+      padding: 18px;
+      border-bottom: 1px solid #374151;
+    }
+    h1 { font-size: 21px; margin: 0 0 5px; }
+    #subtitle { color: #9ca3af; font-size: 13px; }
+    main { padding: 16px; max-width: 760px; margin: auto; }
+    #songs { display: grid; gap: 10px; }
+    .song {
+      padding: 16px;
+      background: #1f2937;
+      border: 1px solid #374151;
+      border-radius: 12px;
+      text-align: left;
+      color: white;
+      font: inherit;
+      cursor: pointer;
+    }
+    .song b { display: block; font-size: 17px; }
+    .song span { color: #9ca3af; font-size: 13px; }
+    #reader { display: none; }
+    #reader h2 { font-size: 22px; }
+    #lyrics {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font-size: 19px;
+      line-height: 1.8;
+      min-height: 65vh;
+      padding: 12px 0 50vh;
+    }
+    button {
+      border: 0;
+      border-radius: 9px;
+      padding: 11px 15px;
+      font: inherit;
+      cursor: pointer;
+    }
+    #back { background: #374151; color: white; }
+    #status { color: #9ca3af; font-size: 13px; margin-top: 15px; }
+    .error { color: #fca5a5; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1 id="concert-name">Concert</h1>
+    <div id="subtitle">Carnet de scène · Accès public</div>
+  </header>
+
+  <main>
+    <section id="selection">
+      <h2>Choisis une chanson</h2>
+      <div id="songs"></div>
+    </section>
+
+    <section id="reader">
+      <button id="back">← Toutes les chansons</button>
+      <h2 id="song-title"></h2>
+      <div id="lyrics"></div>
+    </section>
+
+    <p id="status">Connexion au concert...</p>
+  </main>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const token = params.get('token');
+
+    const $ = id => document.getElementById(id);
+    let songs = [];
+    let currentSongId = null;
+    let lastUpdated = 0;
+    let timer = null;
+
+    async function loadConcert() {
+      if (!token) throw new Error('Lien de concert invalide.');
+
+      const response = await fetch(
+        '/api/public/stage?token=' + encodeURIComponent(token),
+        { cache: 'no-store' }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Ce concert n’est plus accessible.');
+      }
+
+      songs = data.songs || [];
+      $('concert-name').textContent = data.concert.name;
+      renderSongs();
+
+      $('status').textContent = 'Connecté au concert';
+      $('status').classList.remove('error');
+
+      if (data.session.current_song_id) {
+        applySession(data.session);
+      }
+    }
+
+    function renderSongs() {
+      $('songs').innerHTML = songs.map(song => `
+        <button class="song" data-id="${escapeHtml(song.id)}">
+          <b>${escapeHtml(song.title)}</b>
+          <span>${escapeHtml(song.artist || '')}</span>
+        </button>
+      `).join('');
+
+      document.querySelectorAll('.song').forEach(button => {
+        button.onclick = () => openSong(button.dataset.id);
+      });
+    }
+
+    function openSong(id) {
+      const song = songs.find(item => item.id === id);
+      if (!song) return;
+
+      currentSongId = id;
+      $('selection').style.display = 'none';
+      $('reader').style.display = 'block';
+      $('song-title').textContent = song.title;
+      $('lyrics').textContent = song.body || '';
+      window.scrollTo(0, 0);
+    }
+
+    function applySession(session) {
+      if (!session.current_song_id) return;
+
+      if (session.current_song_id !== currentSongId) {
+        openSong(session.current_song_id);
+      }
+
+      const age = Math.max(
+        0,
+        (Date.now() / 1000 - session.updated_at)
+      );
+
+      $('status').textContent = session.is_playing
+        ? 'Défilement synchronisé'
+        : 'En attente du musicien';
+
+      if (session.is_playing && lastUpdated !== session.updated_at) {
+        $('lyrics').scrollTop =
+          session.scroll_position + age * 12;
+        lastUpdated = session.updated_at;
+      }
+    }
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, c => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+      })[c]);
+    }
+
+    $('back').onclick = () => {
+      currentSongId = null;
+      $('reader').style.display = 'none';
+      $('selection').style.display = 'block';
+      window.scrollTo(0, 0);
+    };
+
+    async function refresh() {
+      try {
+        await loadConcert();
+      } catch (error) {
+        $('status').textContent = error.message;
+        $('status').classList.add('error');
+        clearInterval(timer);
+      }
+    }
+
+    refresh();
+    timer = setInterval(refresh, 2000);
+  </script>
+</body>
+</html>
