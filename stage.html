@@ -224,30 +224,35 @@ $('current-song').textContent = currentSong
 function renderVoteSongs() {
   $('heart-count').textContent = '0 cœurs';
 }
-    async function voteForSong(songId) {
+   async function sendHeart() {
   const status = $('vote-status');
 
-  try {
-    const voterKey = localStorage.getItem('stage-voter-key') ||
-      (() => {
-        const key = crypto.randomUUID();
-        localStorage.setItem('stage-voter-key', key);
-        return key;
-      })();
+  if (!liveSongId) {
+    status.textContent = "Aucune chanson n'est en cours.";
+    return;
+  }
 
+  try {
     const response = await fetch('/api/public/vote', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token, song_id: songId, voter_key: voterKey })
+      body: JSON.stringify({
+        token,
+        song_id: liveSongId
+      })
     });
 
     const data = await response.json();
 
     if (!response.ok) {
-      throw new Error(data.error || 'Impossible d’enregistrer le vote.');
+      throw new Error(data.error || "Impossible d'envoyer le cœur.");
     }
 
-    status.textContent = 'Ton vote a bien été enregistré ! 🎉';
+    heartCount++;
+    $('heart-count').textContent =
+      heartCount + (heartCount > 1 ? ' cœurs' : ' cœur');
+
+    status.textContent = 'Merci pour ton cœur ! ❤️';
   } catch (error) {
     status.textContent = error.message;
   }
