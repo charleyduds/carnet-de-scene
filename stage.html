@@ -99,6 +99,30 @@
   color: white;
   font-weight: bold;
 }
+     #voting {
+  margin-top: 25px;
+  padding: 16px;
+  background: #1f2937;
+  border: 1px solid #374151;
+  border-radius: 12px;
+}
+
+.vote-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 12px;
+  background: #111827;
+  border-radius: 8px;
+}
+
+.vote-item button {
+  background: #2563eb;
+  color: white;
+  font-weight: bold;
+}
   </style>
 </head>
 <body>
@@ -120,6 +144,11 @@
   <textarea id="suggestion-note" placeholder="Un petit mot (facultatif)"></textarea>
   <button id="send-suggestion">Envoyer ma suggestion</button>
   <p id="suggestion-status"></p>
+</section>
+    <section id="voting">
+  <h2>🗳️ Voter pour une chanson</h2>
+  <div id="vote-songs"></div>
+  <p id="vote-status"></p>
 </section>
 
     <section id="reader">
@@ -158,6 +187,7 @@
       songs = data.songs || [];
       $('concert-name').textContent = data.concert.name;
       renderSongs();
+renderVoteSongs();
       const currentSong = songs.find(
   song => song.id === data.session.current_song_id
 );
@@ -182,7 +212,52 @@ $('current-song').textContent = currentSong
         button.onclick = () => openSong(button.dataset.id);
       });
     }
+function renderVoteSongs() {
+  $('vote-songs').innerHTML = songs.map(song => `
+    <div class="vote-item">
+      <div>
+        <b>${escapeHtml(song.title)}</b>
+        <br>
+        <span>${escapeHtml(song.artist || '')}</span>
+      </div>
+      <button type="button" data-vote="${escapeHtml(song.id)}">
+        Voter
+      </button>
+    </div>
+ `).join('');
 
+  document.querySelectorAll('[data-vote]').forEach(button => {
+    button.onclick = () => voteForSong(button.dataset.vote);
+  });
+}
+    async function voteForSong(songId) {
+  const status = $('vote-status');
+
+  try {
+    const voterKey = localStorage.getItem('stage-voter-key') ||
+      (() => {
+        const key = crypto.randomUUID();
+        localStorage.setItem('stage-voter-key', key);
+        return key;
+      })();
+
+    const response = await fetch('/api/public/vote', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, song_id: songId, voter_key: voterKey })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || 'Impossible d’enregistrer le vote.');
+    }
+
+    status.textContent = 'Ton vote a bien été enregistré ! 🎉';
+  } catch (error) {
+    status.textContent = error.message;
+  }
+}
     function openSong(id) {
       const song = songs.find(item => item.id === id);
       if (!song) return;
