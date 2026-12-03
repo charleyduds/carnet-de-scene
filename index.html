@@ -725,7 +725,11 @@ let stageSyncTimer = null;
       scroll_position: $('#scroller').scrollTop,
       is_playing: on
     })
-  }).catch(console.error);
+  }).then(() => {
+  console.log('Synchronisation publique OK');
+}).catch(error => {
+  alert('Erreur de synchronisation : ' + error.message);
+});
 };
   if (stageActive) syncStage();
  const step=t=>{if(!on)return;acc+=(t-last)/1000*speed;last=t;const px=Math.floor(acc);if(px){$('#scroller').scrollTop+=px;acc-=px}raf=requestAnimationFrame(step)};
