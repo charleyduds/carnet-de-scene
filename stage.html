@@ -5,7 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111827">
   <title>Carnet de scène · Concert</title>
-  <style>
+   <style>
+     #current-song {
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: #1f2937;
+  border: 1px solid #4b5563;
+  border-radius: 9px;
+  color: #f9fafb;
+  font-size: 15px;
+  font-weight: 600;
+}
     * { box-sizing: border-box; }
     body {
       margin: 0;
@@ -65,6 +75,7 @@
   <header>
     <h1 id="concert-name">Concert</h1>
     <div id="subtitle">Carnet de scène · Accès public</div>
+    <div id="current-song">🎵 En attente de la première chanson</div>
   </header>
 
   <main>
@@ -109,14 +120,17 @@
       songs = data.songs || [];
       $('concert-name').textContent = data.concert.name;
       renderSongs();
+      const currentSong = songs.find(
+  song => song.id === data.session.current_song_id
+);
+
+$('current-song').textContent = currentSong
+  ? '🎵 En cours : ' + currentSong.title
+  : '🎵 En attente de la première chanson';
 
       $('status').textContent = 'Connecté au concert';
       $('status').classList.remove('error');
-
-      if (data.session.current_song_id) {
-        applySession(data.session);
-      }
-    }
+        }
 
     function renderSongs() {
       $('songs').innerHTML = songs.map(song => `
@@ -143,21 +157,7 @@
       window.scrollTo(0, 0);
     }
 
-  function applySession(session) {
-  if (!session.current_song_id) return;
-
-  if (session.current_song_id !== currentSongId) {
-    openSong(session.current_song_id);
-  }
-
-  $('status').textContent = session.is_playing
-    ? 'Défilement synchronisé'
-    : 'En attente du musicien';
-
-  $('lyrics').scrollTop = session.scroll_position;
-}
-
-    function escapeHtml(value) {
+      function escapeHtml(value) {
       return String(value).replace(/[&<>"']/g, c => ({
         '&': '&amp;',
         '<': '&lt;',
