@@ -248,7 +248,9 @@ $('current-song').textContent = currentSong
   ? '🎵 En cours : ' + currentSong.title
   : '🎵 En attente de la première chanson';
 
-      $('status').textContent = 'Connecté au concert';
+      $('status').textContent = liveSongId
+  ? 'ID reçu : ' + liveSongId + ' | Chanson : ' + (currentSong ? currentSong.title : 'introuvable dans la liste')
+  : 'Le serveur ne transmet aucun ID de chanson.';
       $('status').classList.remove('error');
         }
 
