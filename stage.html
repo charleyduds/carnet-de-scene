@@ -233,6 +233,7 @@ $('send-heart').onclick = () => {
       $('concert-name').textContent = data.concert.name;
     renderSongs();
 liveSongId = data.session.current_song_id;
+      alert('Chanson reçue : ' + liveSongId);
       console.log('Chanson reçue du serveur :', liveSongId);
 
 const liveSong = songs.find(song => song.id === liveSongId);
