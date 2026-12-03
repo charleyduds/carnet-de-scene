@@ -467,40 +467,7 @@ function vChords(){
  if(sel){$('#ok2').onclick=()=>put($('#cn').value);$('#cn').onkeydown=e=>{if(e.key==='Enter')put(e.target.value)};$('#cc').onclick=()=>{sel=null;render()};if(ex){$('#mL').onclick=()=>mv(-1);$('#mR').onclick=()=>mv(1);$('#dl').onclick=()=>put('')}document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>put(b.dataset.q))}
 }
 
-async function openAt(){
-  cur=S.songs.find(s=>s.id===curSet.ids[pos]);
-  if (!cur) return;
-
-  speed=cur.speed||0;
-
-  if (stageActive) {
-    try {
-      const result = await api('artist/stage/state', {
-        method: 'POST',
-        body: JSON.stringify({
-          current_song_id: cur.id,
-          scroll_position: 0,
-          is_playing: false
-        })
-      });
-      console.log('Chanson transmise au concert public', result);
-    } catch (error) {
-      alert('Erreur de synchronisation : ' + error.message);
-    }
-  }
-
-  view='play';
-  render();
-}
-
-
-Enregistre et déploie, puis démarre un nouveau concert public et clique sur « Lancer ».
-
-Dis-moi exactement si une fenêtre
-
-  view='play';
-  render();
-}
+function openAt(){cur=S.songs.find(s=>s.id===curSet.ids[pos]);speed=cur.speed||0;view='play';render()}
 
 function vSets(){
  app.innerHTML=`<header><h1>Mes concerts</h1><button id="back">Carnet</button><button class="main" id="new">Nouveau concert</button></header><main>${S.sets.length?S.sets.map(s=>`<div class="song" data-id="${s.id}" tabindex="0" role="button"><div><b>${esc(s.name)}</b><span>${s.ids.length} chanson${s.ids.length>1?'s':''}</span></div><span>Ouvrir</span></div>`).join(''):'<div class="empty"><p><b>Aucun concert pour l’instant.</b></p><p>Crée une liste de morceaux dans l’ordre où tu les joueras.</p></div>'}</main>`;
