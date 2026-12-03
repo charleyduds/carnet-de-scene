@@ -254,7 +254,15 @@ $('current-song').textContent = currentSong
   : 'Le serveur ne transmet aucun ID de chanson.';
       $('status').classList.remove('error');
         }
-
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  })[char]);
+}
     function renderSongs() {
       $('songs').innerHTML = songs.map(song => `
         <button class="song" data-id="${escapeHtml(song.id)}">
