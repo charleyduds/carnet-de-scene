@@ -135,6 +135,52 @@ async function activeConcert(db) {
     LIMIT 1
   `).first();
 }
+// Sessions publiques du mode scène
+const STAGE_TTL_SECONDS = 4 * 60 * 60;
+
+function newStageToken() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return toBase64Url(bytes);
+}
+
+async function hashStageToken(token) {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(token)
+  );
+
+  return Array.from(new Uint8Array(digest))
+    .map(byte => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function getActiveStageSession(db, token) {
+  if (!token) return null;
+
+  const tokenHash = await hashStageToken(token);
+  const now = Math.floor(Date.now() / 1000);
+
+  const session = await db.prepare(`
+    SELECT
+      ss.id,
+      ss.concert_id,
+      ss.started_at,
+      ss.expires_at,
+      ss.current_song_id,
+      ss.scroll_position,
+      ss.is_playing,
+      ss.updated_at,
+      c.name AS concert_name
+    FROM stage_sessions ss
+    JOIN concerts c ON c.id = ss.concert_id
+    WHERE ss.token_hash = ?
+      AND ss.ended_at IS NULL
+      AND ss.expires_at > ?
+    LIMIT 1
+  `).bind(tokenHash, now).first();
+
+  return session;
+}
 
 // Conserve les champs supplémentaires du carnet,
 // par exemple semis, sans modifier les paroles ou accords.
@@ -407,7 +453,42 @@ try {
 
       return json({ ok: true });
     }
+    // Lire les chansons d'une session publique
+    if (path === "public/stage" && method === "GET") {
+      const token = url.searchParams.get("token");
+      const session = await getActiveStageSession(env.DB, token);
 
+      if (!session) {
+        return fail("Ce concert n'est plus accessible.", 404);
+      }
+
+      const songs = await env.DB.prepare(`
+        SELECT
+          s.id,
+          s.title,
+          s.artist,
+          s.body,
+          cs.position
+        FROM concert_songs cs
+        JOIN songs s ON s.id = cs.song_id
+        WHERE cs.concert_id = ?
+        ORDER BY cs.position
+      `).bind(session.concert_id).all();
+
+      return json({
+        concert: {
+          name: session.concert_name
+        },
+        session: {
+          current_song_id: session.current_song_id,
+          scroll_position: session.scroll_position,
+          is_playing: session.is_playing,
+          updated_at: session.updated_at,
+          expires_at: session.expires_at
+        },
+        songs: songs.results || []
+      });
+    }
     // =================================
     // ROUTES PRIVÉES
     // =================================
@@ -505,6 +586,125 @@ try {
     }
   if (!["GET", "HEAD", "OPTIONS"].includes(method) && !isSameOrigin(request)) {
       return fail("Origine non autorisée.", 403);
+    }
+      // Démarrer une session publique
+    if (path === "artist/stage/start" && method === "POST") {
+      const data = await readBody(request);
+      const name = String(data?.name || "").trim().slice(0, 120);
+
+      const songIds = Array.isArray(data?.song_ids)
+        ? [...new Set(data.song_ids.map(String))]
+        : [];
+
+      if (!name || !songIds.length) {
+        return fail("Nom du concert ou liste de chansons manquant.");
+      }
+
+      if (songIds.length > 500) {
+        return fail("Trop de chansons pour ce concert.");
+      }
+
+      const placeholders = songIds.map(() => "?").join(",");
+      const existing = await env.DB.prepare(`
+        SELECT id FROM songs
+        WHERE id IN (${placeholders})
+      `).bind(...songIds).all();
+
+      if ((existing.results || []).length !== songIds.length) {
+        return fail("Certaines chansons sont introuvables.");
+      }
+
+      const concertId = newId();
+      const sessionId = newId();
+      const token = newStageToken();
+      const tokenHash = await hashStageToken(token);
+      const now = Math.floor(Date.now() / 1000);
+      const expiresAt = now + STAGE_TTL_SECONDS;
+
+      const statements = [
+        env.DB.prepare(`
+          UPDATE stage_sessions
+          SET ended_at = ?
+          WHERE ended_at IS NULL
+        `).bind(now),
+
+        env.DB.prepare(`
+          UPDATE concerts SET is_active = 0
+        `),
+
+        env.DB.prepare(`
+          INSERT INTO concerts (
+            id, name, is_active, suggestions_open, voting_open
+          )
+          VALUES (?, ?, 1, 0, 0)
+        `).bind(concertId, name)
+      ];
+
+      songIds.forEach((songId, index) => {
+        statements.push(env.DB.prepare(`
+          INSERT INTO concert_songs
+            (concert_id, song_id, position)
+          VALUES (?, ?, ?)
+        `).bind(concertId, songId, index));
+      });
+
+      statements.push(env.DB.prepare(`
+        INSERT INTO stage_sessions (
+          id, concert_id, token_hash,
+          started_at, expires_at, updated_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).bind(
+        sessionId,
+        concertId,
+        tokenHash,
+        now,
+        expiresAt,
+        now
+      ));
+
+      await env.DB.batch(statements);
+
+      return json({
+        ok: true,
+        concert_id: concertId,
+        session_id: sessionId,
+        token,
+        expires_at: expiresAt
+      }, 201);
+    }
+  // Terminer une session publique
+    if (path === "artist/stage/stop" && method === "POST") {
+      const now = Math.floor(Date.now() / 1000);
+
+      const activeSession = await env.DB.prepare(`
+        SELECT id, concert_id
+        FROM stage_sessions
+        WHERE ended_at IS NULL
+          AND expires_at > ?
+        ORDER BY started_at DESC
+        LIMIT 1
+      `).bind(now).first();
+
+      if (!activeSession) {
+        return json({ ok: true, ended: 0 });
+      }
+
+      await env.DB.batch([
+        env.DB.prepare(`
+          UPDATE stage_sessions
+          SET ended_at = ?, is_playing = 0, updated_at = ?
+          WHERE id = ?
+        `).bind(now, now, activeSession.id),
+
+        env.DB.prepare(`
+          UPDATE concerts
+          SET is_active = 0
+          WHERE id = ?
+        `).bind(activeSession.concert_id)
+      ]);
+
+      return json({ ok: true, ended: 1 });
     }
     // Récupérer toutes les chansons.
 
