@@ -706,6 +706,65 @@ try {
 
       return json({ ok: true, ended: 1 });
     }
+      // Synchroniser la lecture avec le public
+    if (path === "artist/stage/state" && method === "POST") {
+      const data = await readBody(request);
+      const now = Math.floor(Date.now() / 1000);
+
+      const activeSession = await env.DB.prepare(`
+        SELECT id, concert_id
+        FROM stage_sessions
+        WHERE ended_at IS NULL
+          AND expires_at > ?
+        ORDER BY started_at DESC
+        LIMIT 1
+      `).bind(now).first();
+
+      if (!activeSession) {
+        return fail("Aucun concert public actif.", 404);
+      }
+
+      const songId = String(data?.current_song_id || "");
+      const scrollPosition = Number(data?.scroll_position);
+      const isPlaying = data?.is_playing;
+
+      if (
+        !songId ||
+        !Number.isFinite(scrollPosition) ||
+        scrollPosition < 0 ||
+        typeof isPlaying !== "boolean"
+      ) {
+        return fail("État de lecture invalide.");
+      }
+
+      const song = await env.DB.prepare(`
+        SELECT song_id
+        FROM concert_songs
+        WHERE concert_id = ?
+          AND song_id = ?
+      `).bind(activeSession.concert_id, songId).first();
+
+      if (!song) {
+        return fail("Cette chanson ne fait pas partie du concert.");
+      }
+
+      await env.DB.prepare(`
+        UPDATE stage_sessions
+        SET current_song_id = ?,
+            scroll_position = ?,
+            is_playing = ?,
+            updated_at = ?
+        WHERE id = ?
+      `).bind(
+        songId,
+        scrollPosition,
+        isPlaying ? 1 : 0,
+        now,
+        activeSession.id
+      ).run();
+
+      return json({ ok: true });
+    }
     // Récupérer toutes les chansons.
 
     if (path === "artist/songs" && method === "GET") {
