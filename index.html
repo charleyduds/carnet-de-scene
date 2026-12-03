@@ -477,17 +477,19 @@ function openAt(){
 
   alert('État du concert public : ' + stageActive);
 if(stageActive){
-    api('artist/stage/state',{
-      method:'POST',
-      body:JSON.stringify({
-        current_song_id:cur.id,
-        scroll_position:0,
-        is_playing:false
-      })
-    }).catch(error=>{
-      alert('Erreur de transmission : '+error.message);
-    });
-  }
+  api('artist/stage/state',{
+    method:'POST',
+    body:JSON.stringify({
+      current_song_id:cur.id,
+      scroll_position:0,
+      is_playing:false
+    })
+  }).then(result=>{
+    alert('Transmission réussie : ' + JSON.stringify(result));
+  }).catch(error=>{
+    alert('Erreur de transmission : ' + error.message);
+  });
+}
 }
 
 function vSets(){
