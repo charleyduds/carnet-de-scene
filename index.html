@@ -467,22 +467,36 @@ function vChords(){
  if(sel){$('#ok2').onclick=()=>put($('#cn').value);$('#cn').onkeydown=e=>{if(e.key==='Enter')put(e.target.value)};$('#cc').onclick=()=>{sel=null;render()};if(ex){$('#mL').onclick=()=>mv(-1);$('#mR').onclick=()=>mv(1);$('#dl').onclick=()=>put('')}document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>put(b.dataset.q))}
 }
 
-function openAt(){
+async function openAt(){
   cur=S.songs.find(s=>s.id===curSet.ids[pos]);
   if (!cur) return;
 
   speed=cur.speed||0;
 
   if (stageActive) {
-    api('artist/stage/state', {
-      method: 'POST',
-      body: JSON.stringify({
-        current_song_id: cur.id,
-        scroll_position: 0,
-        is_playing: false
-      })
-    }).catch(console.error);
+    try {
+      const result = await api('artist/stage/state', {
+        method: 'POST',
+        body: JSON.stringify({
+          current_song_id: cur.id,
+          scroll_position: 0,
+          is_playing: false
+        })
+      });
+      console.log('Chanson transmise au concert public', result);
+    } catch (error) {
+      alert('Erreur de synchronisation : ' + error.message);
+    }
   }
+
+  view='play';
+  render();
+}
+
+
+Enregistre et déploie, puis démarre un nouveau concert public et clique sur « Lancer ».
+
+Dis-moi exactement si une fenêtre
 
   view='play';
   render();
