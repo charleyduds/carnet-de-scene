@@ -194,9 +194,14 @@ $('send-heart').onclick = () => {
 
       songs = data.songs || [];
       $('concert-name').textContent = data.concert.name;
-      renderSongs();
-renderVoteSongs();
-      liveSongId = data.session.current_song_id;
+    renderSongs();
+liveSongId = data.session.current_song_id;
+
+const liveSong = songs.find(song => song.id === liveSongId);
+heartCount = Number(liveSong?.heart_count || 0);
+
+$('heart-count').textContent =
+  heartCount + (heartCount > 1 ? ' cœurs' : ' cœur');
       const currentSong = songs.find(
   song => song.id === data.session.current_song_id
 );
@@ -221,9 +226,7 @@ $('current-song').textContent = currentSong
         button.onclick = () => openSong(button.dataset.id);
       });
     }
-function renderVoteSongs() {
-  $('heart-count').textContent = '0 cœurs';
-}
+
    async function sendHeart() {
   const status = $('vote-status');
 
