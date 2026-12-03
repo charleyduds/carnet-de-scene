@@ -32,18 +32,99 @@ async function readBody(request) {
   }
 }
 
-function authorized(request, env) {
+
+const SESSION_COOKIE = "carnet_session";
+const SESSION_TTL_SECONDS = 12 * 60 * 60;
+
+function toBase64Url(bytes) {
+  let binary = "";
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
+  return btoa(binary)
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+function fromBase64Url(value) {
+  const base64 = value
+    .replace(/-/g, "+")
+    .replace(/_/g, "/");
+  const padded = base64 + "=".repeat((4 - base64.length % 4) % 4);
+  return Uint8Array.from(atob(padded), c => c.charCodeAt(0));
+}
+
+async function getSessionKey(env) {
+  return crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(env.SESSION_SECRET),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign", "verify"]
+  );
+}
+
+async function createSession(env) {
+  const payload = toBase64Url(
+    new TextEncoder().encode(JSON.stringify({
+      exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS
+    }))
+  );
+
+  const signature = await crypto.subtle.sign(
+    "HMAC",
+    await getSessionKey(env),
+    new TextEncoder().encode(payload)
+  );
+
+  return `${payload}.${toBase64Url(new Uint8Array(signature))}`;
+}
+
+async function validSession(request, env) {
+  if (!env.SESSION_SECRET) return false;
+
+  try {
+    const cookies = request.headers.get("Cookie") || "";
+    const match = cookies.match(/(?:^|;\s*)carnet_session=([^;]+)/);
+    if (!match) return false;
+
+    const parts = match[1].split(".");
+    if (parts.length !== 2) return false;
+
+    const valid = await crypto.subtle.verify(
+      "HMAC",
+      await getSessionKey(env),
+      fromBase64Url(parts[1]),
+      new TextEncoder().encode(parts[0])
+    );
+
+    if (!valid) return false;
+
+    const data = JSON.parse(
+      new TextDecoder().decode(fromBase64Url(parts[0]))
+    );
+
+    return Number.isInteger(data.exp) &&
+      data.exp > Math.floor(Date.now() / 1000);
+  } catch {
+    return false;
+  }
+}
+
+async function authorized(request, env) {
   const header = request.headers.get("authorization") || "";
   const token = header.startsWith("Bearer ")
     ? header.slice(7).trim()
     : "";
 
-  return Boolean(
-    env.ADMIN_TOKEN &&
-    token &&
-    token === env.ADMIN_TOKEN
-  );
+  if (env.ADMIN_TOKEN && token && token === env.ADMIN_TOKEN) {
+    return true;
+  }
+
+  return validSession(request, env);
 }
+
 
 async function activeConcert(db) {
   return db.prepare(`
@@ -132,6 +213,32 @@ async function getSets(db) {
 
   return sets;
 }
+function isSameOrigin(request) {
+  const origin = request.headers.get("Origin");
+  return origin === new URL(request.url).origin;
+}
+async function hashIp(ip, env) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(env.SESSION_SECRET),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+
+  const signature = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(ip)
+  );
+
+  return Array.from(new Uint8Array(signature))
+    .map(byte => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+function getClientIp(request) {
+  return request.headers.get("CF-Connecting-IP") || "unknown";
+}
 
 export async function onRequest({ request, env }) {
   if (request.method === "OPTIONS") {
@@ -149,7 +256,11 @@ export async function onRequest({ request, env }) {
 
   const method = request.method.toUpperCase();
 
-  try {
+if (!["GET", "HEAD"].includes(method) && !isSameOrigin(request)) {
+  return fail("Origine non autorisée.", 403);
+}
+
+try {
     // =================================
     // ROUTES PUBLIQUES
     // =================================
@@ -300,11 +411,98 @@ export async function onRequest({ request, env }) {
     // =================================
     // ROUTES PRIVÉES
     // =================================
+ // Connexion de l'artiste
+    if (path === "artist/login" && method === "POST") {
+      if (!isSameOrigin(request)) {
+        return fail("Origine non autorisée.", 403);
+      }
+
+      if (!env.ADMIN_TOKEN || !env.SESSION_SECRET) {
+        return fail("Authentification non configurée.", 503);
+      }
+
+      const ip = getClientIp(request);
+      const ipHash = await hashIp(ip, env);
+      const now = Math.floor(Date.now() / 1000);
+
+      const attempt = await env.DB.prepare(
+        "SELECT attempts, window_start, blocked_until FROM login_attempts WHERE ip_hash = ?"
+      ).bind(ipHash).first();
+
+      if (attempt && attempt.blocked_until > now) {
+        return fail("Trop de tentatives. Réessayez dans 15 minutes.", 429);
+      }
+
+      const data = await readBody(request);
+      const password = String(data?.password || "");
+
+      if (!password || password !== env.ADMIN_TOKEN) {
+        await env.DB.prepare(`
+          INSERT INTO login_attempts
+            (ip_hash, attempts, window_start, blocked_until)
+          VALUES (?, 1, ?, 0)
+          ON CONFLICT(ip_hash) DO UPDATE SET
+            attempts = CASE
+              WHEN excluded.window_start - login_attempts.window_start >= 900
+              THEN 1
+              ELSE login_attempts.attempts + 1
+            END,
+            window_start = CASE
+              WHEN excluded.window_start - login_attempts.window_start >= 900
+              THEN excluded.window_start
+              ELSE login_attempts.window_start
+            END,
+            blocked_until = CASE
+              WHEN (CASE
+                WHEN excluded.window_start - login_attempts.window_start >= 900
+                THEN 1
+                ELSE login_attempts.attempts + 1
+              END) >= 5
+              THEN ? + 900
+              ELSE 0
+            END
+        `).bind(ipHash, now, now).run();
+
+        return fail("Mot de passe incorrect.", 401);
+      }
+
+      await env.DB.prepare(
+        "DELETE FROM login_attempts WHERE ip_hash = ?"
+      ).bind(ipHash).run();
+
+      const session = await createSession(env);
+
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "no-store",
+          "set-cookie":
+            `${SESSION_COOKIE}=${session}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${SESSION_TTL_SECONDS}`
+        }
+      });
+    }
+
+  // Déconnexion de l'artiste
+    if (path === "artist/logout" && method === "POST") {
+      if (!isSameOrigin(request)) {
+        return fail("Origine non autorisée.", 403);
+      }
+
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "no-store",
+          "set-cookie":
+            `${SESSION_COOKIE}=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0`
+        }
+      });
+    }
 
     if (!authorized(request, env)) {
       return fail("Accès privé.", 401);
     }
-
     // Récupérer toutes les chansons.
 
     if (path === "artist/songs" && method === "GET") {
