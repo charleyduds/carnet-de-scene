@@ -146,8 +146,11 @@
   <p id="suggestion-status"></p>
 </section>
     <section id="voting">
-  <h2>🗳️ Voter pour une chanson</h2>
-  <div id="vote-songs"></div>
+  <h2>❤️ Cette chanson te plaît ?</h2>
+  <div id="heart-vote">
+    <button id="send-heart" type="button">❤️</button>
+    <span id="heart-count">0 cœurs</span>
+  </div>
   <p id="vote-status"></p>
 </section>
 
@@ -167,9 +170,14 @@
     const $ = id => document.getElementById(id);
     let songs = [];
     let currentSongId = null;
+    let liveSongId = null;
     let lastUpdated = 0;
     let timer = null;
+let heartCount = 0;
 
+$('send-heart').onclick = () => {
+  sendHeart();
+};
     async function loadConcert() {
       if (!token) throw new Error('Lien de concert invalide.');
 
@@ -188,6 +196,7 @@
       $('concert-name').textContent = data.concert.name;
       renderSongs();
 renderVoteSongs();
+      liveSongId = data.session.current_song_id;
       const currentSong = songs.find(
   song => song.id === data.session.current_song_id
 );
@@ -213,22 +222,7 @@ $('current-song').textContent = currentSong
       });
     }
 function renderVoteSongs() {
-  $('vote-songs').innerHTML = songs.map(song => `
-    <div class="vote-item">
-      <div>
-        <b>${escapeHtml(song.title)}</b>
-        <br>
-        <span>${escapeHtml(song.artist || '')}</span>
-      </div>
-      <button type="button" data-vote="${escapeHtml(song.id)}">
-        Voter
-      </button>
-    </div>
- `).join('');
-
-  document.querySelectorAll('[data-vote]').forEach(button => {
-    button.onclick = () => voteForSong(button.dataset.vote);
-  });
+  $('heart-count').textContent = '0 cœurs';
 }
     async function voteForSong(songId) {
   const status = $('vote-status');
