@@ -69,6 +69,36 @@
     #back { background: #374151; color: white; }
     #status { color: #9ca3af; font-size: 13px; margin-top: 15px; }
     .error { color: #fca5a5; }
+     #suggestions {
+  margin-top: 25px;
+  padding: 16px;
+  background: #1f2937;
+  border: 1px solid #374151;
+  border-radius: 12px;
+}
+
+#suggestions input,
+#suggestions textarea {
+  display: block;
+  width: 100%;
+  margin: 10px 0;
+  padding: 12px;
+  border: 1px solid #4b5563;
+  border-radius: 8px;
+  background: #111827;
+  color: white;
+  font: inherit;
+}
+
+#suggestions textarea {
+  min-height: 75px;
+}
+
+#send-suggestion {
+  background: #2563eb;
+  color: white;
+  font-weight: bold;
+}
   </style>
 </head>
 <body>
@@ -83,6 +113,14 @@
       <h2>Choisis une chanson</h2>
       <div id="songs"></div>
     </section>
+    <section id="suggestions">
+  <h2>🎶 Proposer une chanson</h2>
+  <input id="suggestion-title" type="text" placeholder="Titre de la chanson">
+  <input id="suggestion-artist" type="text" placeholder="Artiste (facultatif)">
+  <textarea id="suggestion-note" placeholder="Un petit mot (facultatif)"></textarea>
+  <button id="send-suggestion">Envoyer ma suggestion</button>
+  <p id="suggestion-status"></p>
+</section>
 
     <section id="reader">
       <button id="back">← Toutes les chansons</button>
@@ -166,7 +204,38 @@ $('current-song').textContent = currentSong
         "'": '&#39;'
       })[c]);
     }
+$('send-suggestion').onclick = async () => {
+  const title = $('suggestion-title').value.trim();
+  const artist = $('suggestion-artist').value.trim();
+  const note = $('suggestion-note').value.trim();
+  const status = $('suggestion-status');
 
+  if (!title) {
+    status.textContent = 'Indique le titre de la chanson.';
+    return;
+  }
+
+  try {
+    const response = await fetch('/api/public/suggest', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, title, artist, note })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || 'Impossible d’envoyer la suggestion.');
+    }
+
+    status.textContent = 'Suggestion envoyée ! Merci 🎶';
+    $('suggestion-title').value = '';
+    $('suggestion-artist').value = '';
+    $('suggestion-note').value = '';
+  } catch (error) {
+    status.textContent = error.message;
+  }
+};
     $('back').onclick = () => {
       currentSongId = null;
       $('reader').style.display = 'none';
