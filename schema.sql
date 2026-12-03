@@ -53,3 +53,20 @@ CREATE TABLE IF NOT EXISTS votes (
 CREATE INDEX IF NOT EXISTS idx_concert_active ON concerts(is_active);
 CREATE INDEX IF NOT EXISTS idx_suggestions_concert_status ON suggestions(concert_id, status);
 CREATE INDEX IF NOT EXISTS idx_votes_concert_song ON votes(concert_id, song_id);
+-- Sessions temporaires du mode scène
+CREATE TABLE IF NOT EXISTS stage_sessions (
+  id TEXT PRIMARY KEY,
+  concert_id TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  started_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  ended_at INTEGER,
+  current_song_id TEXT,
+  scroll_position REAL NOT NULL DEFAULT 0,
+  is_playing INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  FOREIGN KEY (concert_id) REFERENCES concerts(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_stage_sessions_expiry
+ON stage_sessions(expires_at, ended_at);
