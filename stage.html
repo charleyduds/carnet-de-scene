@@ -99,7 +99,8 @@
   color: white;
   font-weight: bold;
 }
-     #voting {
+
+#voting {
   margin-top: 25px;
   padding: 16px;
   background: #1f2937;
@@ -123,6 +124,44 @@
   color: white;
   font-weight: bold;
 }
+
+/* Mode lecture : priorité aux paroles */
+body.reading #selection,
+body.reading #suggestions,
+body.reading #voting,
+body.reading #status {
+  display: none;
+}
+
+body.reading header {
+  padding: 8px 14px;
+}
+
+body.reading #subtitle,
+body.reading #current-song {
+  display: none;
+}
+
+body.reading main {
+  padding: 8px 14px;
+}
+
+body.reading #reader {
+  display: block;
+}
+
+body.reading #song-title {
+  font-size: 23px;
+  margin: 12px 0;
+}
+
+body.reading #lyrics {
+  font-size: 23px;
+  line-height: 1.9;
+  height: calc(100dvh - 150px);
+  padding: 10px 0 30vh;
+  overflow-y: auto;
+}
   </style>
 </head>
 <body>
@@ -140,9 +179,7 @@
     <section id="suggestions">
   <h2>🎶 Proposer une chanson</h2>
   <input id="suggestion-title" type="text" placeholder="Titre de la chanson">
-  <input id="suggestion-artist" type="text" placeholder="Artiste (facultatif)">
-  <textarea id="suggestion-note" placeholder="Un petit mot (facultatif)"></textarea>
-  <button id="send-suggestion">Envoyer ma suggestion</button>
+    <button id="send-suggestion">Envoyer ma suggestion</button>
   <p id="suggestion-status"></p>
 </section>
     <section id="voting">
@@ -260,31 +297,22 @@ $('current-song').textContent = currentSong
     status.textContent = error.message;
   }
 }
-    function openSong(id) {
-      const song = songs.find(item => item.id === id);
-      if (!song) return;
+   function openSong(id) {
+  const song = songs.find(item => item.id === id);
+  if (!song) return;
 
-      currentSongId = id;
-      $('selection').style.display = 'none';
-      $('reader').style.display = 'block';
-      $('song-title').textContent = song.title;
-      $('lyrics').textContent = song.body || '';
-      window.scrollTo(0, 0);
-    }
+  currentSongId = id;
+  document.body.classList.add('reading');
 
-      function escapeHtml(value) {
-      return String(value).replace(/[&<>"']/g, c => ({
-        '&': '&amp;',
-        '<': '&lt;',
-        '>': '&gt;',
-        '"': '&quot;',
-        "'": '&#39;'
-      })[c]);
-    }
+  $('selection').style.display = 'none';
+  $('reader').style.display = 'block';
+  $('song-title').textContent = song.title;
+  $('lyrics').textContent = song.body || '';
+
+  window.scrollTo(0, 0);
+}
 $('send-suggestion').onclick = async () => {
-  const title = $('suggestion-title').value.trim();
-  const artist = $('suggestion-artist').value.trim();
-  const note = $('suggestion-note').value.trim();
+ const title = $('suggestion-title').value.trim();
   const status = $('suggestion-status');
 
   if (!title) {
@@ -296,7 +324,7 @@ $('send-suggestion').onclick = async () => {
     const response = await fetch('/api/public/suggest', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token, title, artist, note })
+      body: JSON.stringify({ token, title })
     });
 
     const data = await response.json();
@@ -307,13 +335,12 @@ $('send-suggestion').onclick = async () => {
 
     status.textContent = 'Suggestion envoyée ! Merci 🎶';
     $('suggestion-title').value = '';
-    $('suggestion-artist').value = '';
-    $('suggestion-note').value = '';
-  } catch (error) {
+      } catch (error) {
     status.textContent = error.message;
   }
 };
     $('back').onclick = () => {
+      document.body.classList.remove('reading');
       currentSongId = null;
       $('reader').style.display = 'none';
       $('selection').style.display = 'block';
