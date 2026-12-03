@@ -715,37 +715,42 @@ function vPlay(){
  $('#ch').onclick=()=>{stop();dt=cur.text;sel=null;view='chords';render()};
  
  let on=false,last=0,acc=0;
-let s
- const step=t=>{if(!on)return;acc+=(t-last)/1000*speed;last=t;const px=Math.floor(acc);if(px){$('#scroller').scrollTop+=px;acc-=px}raf=requestAnimationFrame(step)};
- const start=async()=>{
-   if(on)return;
-   on=true;
-   if (stageActive) {
-  syncStage();
-  stageSyncTimer = setInterval(syncStage, 1000);
-}
-   if(!speed) updateSpeed(12);
-   app.classList.add('reading');
-   last=performance.now();
-   raf=requestAnimationFrame(step);
-   try{lock=await navigator.wakeLock.request('screen')}catch(e){}
- };
- window.stop=()=>{
+
+const step=t=>{
+  if(!on)return;
+  acc+=(t-last)/1000*speed;
+  last=t;
+  const px=Math.floor(acc);
+  if(px){
+    $('#scroller').scrollTop+=px;
+    acc-=px;
+  }
+  raf=requestAnimationFrame(step);
+};
+
+const start=async()=>{
+  if(on)return;
+  on=true;
+  if(!speed) updateSpeed(12);
+  app.classList.add('reading');
+  last=performance.now();
+  raf=requestAnimationFrame(step);
+  try{
+    lock=await navigator.wakeLock.request('screen');
+  }catch(e){}
+};
+
+window.stop=()=>{
   on=false;
   cancelAnimationFrame(raf);
-  clearInterval(stageSyncTimer);
-  stageSyncTimer = null;
-  if (stageActive) syncStage();
   app.classList.remove('reading');
   try{lock&&lock.release()}catch(e){}
 };
- const pause=()=>{
-   on=false;
-   cancelAnimationFrame(raf);
-   clearInterval(stageSyncTimer);
-   stageSyncTimer = null;
-   if (stageActive) syncStage();
-   app.classList.remove('reading');
+
+const pause=()=>{
+  on=false;
+  cancelAnimationFrame(raf);
+  app.classList.remove('reading');
 };
  $('#go').onclick=start;
  $('#hud-pause').onclick=pause;
