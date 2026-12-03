@@ -335,23 +335,23 @@ const concert = await env.DB.prepare(`
       // privées dans la réponse destinée au public.
 
       const songs = await env.DB.prepare(`
-        SELECT
-          s.id,
-          s.title,
-          s.artist,
-          s.category,
-          cs.position,
-          (
-            SELECT COUNT(*)
-            FROM votes v
-            WHERE v.concert_id = cs.concert_id
-              AND v.song_id = s.id
-          ) AS votes
-        FROM concert_songs cs
-        JOIN songs s ON s.id = cs.song_id
-        WHERE cs.concert_id = ?
-        ORDER BY cs.position, s.sort_title
-      `).bind(concert.id).all();
+  SELECT
+    s.id,
+    s.title,
+    s.artist,
+    s.body,
+    cs.position,
+    (
+      SELECT COUNT(*)
+      FROM votes v
+      WHERE v.concert_id = cs.concert_id
+        AND v.song_id = cs.song_id
+    ) AS heart_count
+  FROM concert_songs cs
+  JOIN songs s ON s.id = cs.song_id
+  WHERE cs.concert_id = ?
+  ORDER BY cs.position
+`).bind(session.concert_id).all();
 
       const suggestions = await env.DB.prepare(`
         SELECT id, title, artist
