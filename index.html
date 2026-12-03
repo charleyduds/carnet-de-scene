@@ -718,6 +718,7 @@ function vPlay(){
 let stageSyncTimer = null;
   const syncStage = () => {
   if (!stageActive || !curSet) return;
+
   api('artist/stage/state', {
     method: 'POST',
     body: JSON.stringify({
@@ -726,15 +727,18 @@ let stageSyncTimer = null;
       is_playing: on
     })
   }).then(() => {
-  console.log('Synchronisation publique OK');
-}).catch(error => {
-  alert('Erreur de synchronisation : ' + error.message);
-});
+    alert('Le serveur a bien reçu la chanson : ' + cur.title);
+  }).catch(error => {
+    alert('Erreur de synchronisation : ' + error.message);
+  });
 };
-  if (stageActive) {
+
+if (stageActive) {
   alert('Synchronisation lancée : ' + cur.title);
   syncStage();
 } else {
+  alert('Attention : stageActive est désactivé !');
+}
   alert('Attention : stageActive est désactivé !');
 }
  const step=t=>{if(!on)return;acc+=(t-last)/1000*speed;last=t;const px=Math.floor(acc);if(px){$('#scroller').scrollTop+=px;acc-=px}raf=requestAnimationFrame(step)};
