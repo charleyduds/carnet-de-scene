@@ -97,17 +97,304 @@ input[type=range]{width:110px}
   width: 95px;
   accent-color: var(--fg);
 }
+  /* Écran de connexion */
+#login-screen {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: var(--bg);
+}
+
+.login-card {
+  width: 100%;
+  max-width: 380px;
+  padding: 30px;
+  border: 2px solid var(--fg);
+  border-radius: 18px;
+  background: var(--ui);
+  text-align: center;
+  box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+}
+
+.login-card h1 {
+  margin-top: 0;
+  color: var(--fg);
+}
+
+.login-card p {
+  color: var(--fg);
+}
+
+#login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 22px;
+}
+
+#login-password {
+  width: 100%;
+  padding: 14px;
+  border: 1px solid var(--fg);
+  border-radius: 10px;
+  font-size: 16px;
+  box-sizing: border-box;
+}
+
+#login-form button {
+  width: 100%;
+  padding: 14px;
+  border-radius: 10px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+#login-error {
+  color: #d33 !important;
+  font-weight: bold;
+  font-size: 0.9rem;
+}
 </style>
 </head>
 <body data-mode="soleil">
 <div id="app"></div>
 <script>
-const KEY='carnet-v1';
-let mem=null;
-const load=()=>{try{const v=localStorage.getItem(KEY);return v?JSON.parse(v):{songs:[],mode:'soleil',size:20}}catch(e){return mem||{songs:[],mode:'soleil',size:20}}};
-const save=()=>{mem=S;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
-let S=load(),view='list',cur=null,speed=0,raf=null,lock=null;S.sets=S.sets||[];let curSet=null,pos=0;
-const $=s=>document.querySelector(s),app=$('#app');
+const KEY = 'carnet-v1';
+
+let mem = null;
+let authenticated = false;
+let syncing = false;
+let syncPending = false;
+let syncTimer = null;
+
+const load = () => {
+  try {
+    const v = localStorage.getItem(KEY);
+    return v ? JSON.parse(v) : {
+      songs: [],
+      mode: 'soleil',
+      size: 20,
+      sets: []
+    };
+  } catch (e) {
+    return mem || {
+      songs: [],
+      mode: 'soleil',
+      size: 20,
+      sets: []
+    };
+  }
+};
+
+let S = load();
+
+S.songs = S.songs || [];
+S.sets = S.sets || [];
+
+let view = 'list',
+    cur = null,
+    speed = 0,
+    raf = null,
+    lock = null,
+    curSet = null,
+    pos = 0;
+
+const $ = s => document.querySelector(s);
+const app = $('#app');
+
+async function api(path, options = {}) {
+  const response = await fetch('/api/' + path, {
+    credentials: 'same-origin',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.headers || {})
+    }
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(data.error || data.message || 'Erreur ' + response.status);
+  }
+
+  return data;
+}
+
+function mergeById(remote, local) {
+  const merged = new Map();
+
+  (remote || []).forEach(item => {
+    merged.set(String(item.id), item);
+  });
+
+  // Les données locales sont prioritaires en cas de doublon.
+  (local || []).forEach(item => {
+    merged.set(String(item.id), item);
+  });
+
+  return [...merged.values()];
+}
+
+function save() {
+  mem = S;
+
+  try {
+    localStorage.setItem(KEY, JSON.stringify(S));
+  } catch (e) {
+    console.warn('Sauvegarde locale impossible', e);
+  }
+
+  if (authenticated) {
+    scheduleSync();
+  }
+}
+
+function scheduleSync() {
+  syncPending = true;
+  clearTimeout(syncTimer);
+
+  syncTimer = setTimeout(() => {
+    syncData();
+  }, 700);
+}
+
+async function syncData() {
+  if (!authenticated || syncing || !syncPending) return;
+
+  syncing = true;
+  syncPending = false;
+
+  try {
+    if (S.songs.length > 500 || S.sets.length > 200) {
+      throw new Error('Limite de synchronisation dépassée.');
+    }
+
+    await api('artist/songs', {
+      method: 'POST',
+      body: JSON.stringify({ songs: S.songs })
+    });
+
+    await api('artist/sets', {
+      method: 'POST',
+      body: JSON.stringify({ sets: S.sets })
+    });
+
+    console.log('Synchronisation réussie');
+  } catch (error) {
+    console.error('Erreur de synchronisation :', error);
+    syncPending = true;
+  } finally {
+    syncing = false;
+
+    if (syncPending && authenticated) {
+      clearTimeout(syncTimer);
+      syncTimer = setTimeout(syncData, 3000);
+    }
+  }
+}
+
+async function loadCloudData() {
+  const remoteSongs = await api('artist/songs');
+  const remoteSets = await api('artist/sets');
+
+  S.songs = mergeById(remoteSongs.songs, S.songs);
+  S.sets = mergeById(remoteSets.sets, S.sets);
+
+  save();
+}
+
+async function login(password) {
+  await api('artist/login', {
+    method: 'POST',
+    body: JSON.stringify({ password })
+  });
+
+  authenticated = true;
+
+  await loadCloudData();
+  render();
+}
+
+async function logout() {
+  try {
+    await api('artist/logout', {
+      method: 'POST'
+    });
+  } catch (error) {
+    console.error(error);
+  }
+
+  authenticated = false;
+  clearTimeout(syncTimer);
+  showLogin();
+}
+
+function showLogin(message = '') {
+  app.innerHTML = `
+    <div id="login-screen">
+      <div class="login-card">
+        <h1>Carnet de scène</h1>
+        <p>Connecte-toi pour accéder à ton carnet.</p>
+        <form id="login-form">
+          <input
+            id="login-password"
+            type="password"
+            placeholder="Mot de passe"
+            autocomplete="current-password"
+            required
+          >
+          <button type="submit">Se connecter</button>
+          <p id="login-error">${message}</p>
+        </form>
+      </div>
+    </div>
+  `;
+
+  $('#login-form').addEventListener('submit', async event => {
+    event.preventDefault();
+
+    const password = $('#login-password').value;
+    const button = $('#login-form button');
+    const error = $('#login-error');
+
+    button.disabled = true;
+    button.textContent = 'Connexion...';
+    error.textContent = '';
+
+    try {
+      await login(password);
+    } catch (e) {
+      error.textContent = e.message || 'Connexion impossible.';
+      button.disabled = false;
+      button.textContent = 'Se connecter';
+    }
+  });
+}
+
+async function init() {
+  try {
+    const result = await api('artist/songs');
+
+    authenticated = true;
+
+    const remoteSets = await api('artist/sets');
+
+    S.songs = mergeById(result.songs, S.songs);
+    S.sets = mergeById(remoteSets.sets, S.sets);
+
+    save();
+    render();
+  } catch (error) {
+    if (error.message.includes('401')) {
+      showLogin();
+    } else {
+      showLogin('Impossible de contacter le serveur. Réessaie dans un instant.');
+    }
+  }
+}
 const esc=t=>t.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 const CH=/^[A-G][#b]?(maj|min|dim|aug|sus|add|m|M)?[0-9]*(sus[0-9]*|add[0-9]+|\([^)]*\))*(\/[A-G][#b]?)?$/;
 const isChordLine=l=>{const t=l.trim().split(/\s+/).filter(Boolean);return t.length>0&&t.every(x=>CH.test(x)||/^[|:x\-.()%0-9]+$/.test(x))&&t.some(x=>CH.test(x))};
@@ -115,7 +402,20 @@ const isChordLine=l=>{const t=l.trim().split(/\s+/).filter(Boolean);return t.len
 function render(){
   app.classList.remove('reading');
   document.body.dataset.mode=S.mode;
+
   ({list:vList,edit:vEdit,play:vPlay,sets:vSets,set:vSet,chords:vChords})[view]();
+
+  if(authenticated){
+    const header = app.querySelector('header');
+
+    if(header && !header.querySelector('#logout')){
+      const button = document.createElement('button');
+      button.id = 'logout';
+      button.textContent = 'Déconnexion';
+      button.onclick = logout;
+      header.appendChild(button);
+    }
+  }
 }
 function modeBtns(){return ['soleil','jour','nuit'].map(m=>`<button class="pill ${S.mode===m?'on':''}" data-m="${m}" aria-label="Affichage ${m}">${{soleil:'☀️ Soleil',jour:'🎸 Jour',nuit:'🌙 Nuit'}[m]}</button>`).join('')}
 function bindModes(){document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{S.mode=b.dataset.m;save();render()})}
@@ -237,9 +537,11 @@ function vPlay(){
  $('#sr').oninput = e => updateSpeed(e.target.value);
  $('#hud-sr').oninput = e => updateSpeed(e.target.value);
 
- const goBack = () => { stop(); view = curSet ? 'set' : 'list'; render(); };
- $('#back').onclick = goBack;
- $('#hud-back').onclick = goBack;
+ const goBack = () => {
+  stop();
+  view = curSet ? 'set' : 'list';
+  render();
+};
 
  if(curSet){const mv=d=>{const n=pos+d;if(n<0||n>=curSet.ids.length)return;stop();pos=n;openAt()};$('#pv').onclick=()=>mv(-1);$('#nx').onclick=()=>mv(1)}
  $('#edit').onclick=()=>{stop();view='edit';render()};
@@ -271,7 +573,7 @@ function vPlay(){
  $('#hud-pause').onclick=pause;
  $('#sheet').onclick=()=>on?pause():0;
 }
-render();
+init();
 </script>
 </body>
 </html>
