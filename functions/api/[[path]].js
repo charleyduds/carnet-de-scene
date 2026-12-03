@@ -411,67 +411,45 @@ const concert = session
       }, 201);
     }
 
-    if (path === "public/vote" && method === "POST") {
-     const data = await readBody(request);
-const session = await getActiveStageSession(env.DB, data?.token);
-const concert = session
-  ? await env.DB.prepare(`
-      SELECT * FROM concerts WHERE id = ?
-    `).bind(session.concert_id).first()
-  : null;
+   if (path === "public/vote" && method === "POST") {
+  const data = await readBody(request);
+  const session = await getActiveStageSession(env.DB, data?.token);
 
-      if (!concert) {
-        return fail("Aucun concert en cours.", 409);
-      }
+  if (!session) {
+    return fail("Ce concert n'est plus accessible.", 404);
+  }
 
-      if (!concert.voting_open) {
-        return fail("Les votes sont fermés.", 403);
-      }
+  const concert = await env.DB.prepare(`
+    SELECT * FROM concerts WHERE id = ?
+  `).bind(session.concert_id).first();
 
-      const songId = String(data?.song_id || "");
-      const voterKey = String(data?.voter_key || "").slice(0, 100);
+  if (!concert) {
+    return fail("Aucun concert en cours.", 409);
+  }
 
-      if (!songId || voterKey.length < 12) {
-        return fail("Vote invalide.");
-      }
+  if (!concert.voting_open) {
+    return fail("Les cœurs sont fermés.", 403);
+  }
 
-      const exists = await env.DB.prepare(`
-        SELECT 1
-        FROM concert_songs
-        WHERE concert_id = ? AND song_id = ?
-      `).bind(concert.id, songId).first();
+  const songId = String(data?.song_id || "");
 
-      if (!exists) {
-        return fail(
-          "Cette chanson ne fait pas partie du concert.",
-          404
-        );
-      }
+  if (!songId || songId !== session.current_song_id) {
+    return fail("Les cœurs sont réservés à la chanson en cours.", 403);
+  }
 
-      // La contrainte UNIQUE de D1 protège aussi
-      // contre deux votes simultanés identiques.
+  const result = await env.DB.prepare(`
+    INSERT INTO votes (id, concert_id, song_id, voter_key)
+    VALUES (?, ?, ?, ?)
+  `).bind(
+    newId(),
+    concert.id,
+    songId,
+    newId()
+  ).run();
 
-      const result = await env.DB.prepare(`
-        INSERT INTO votes
-          (id, concert_id, song_id, voter_key)
-        VALUES (?, ?, ?, ?)
-        ON CONFLICT(concert_id, song_id, voter_key) DO NOTHING
-      `).bind(
-        newId(),
-        concert.id,
-        songId,
-        voterKey
-      ).run();
-
-      if (!result.meta?.changes) {
-        return fail(
-          "Tu as déjà voté pour cette chanson.",
-          409
-        );
-      }
-
-      return json({ ok: true });
-    }
+  return json({ ok: true });
+}
+  
     // Lire les chansons d'une session publique
     if (path === "public/stage" && method === "GET") {
       const token = url.searchParams.get("token");
