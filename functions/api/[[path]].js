@@ -312,7 +312,16 @@ try {
     // =================================
 
     if (path === "public/concert" && method === "GET") {
-      const concert = await activeConcert(env.DB);
+      const now = Math.floor(Date.now() / 1000);
+const concert = await env.DB.prepare(`
+  SELECT c.*
+  FROM stage_sessions ss
+  JOIN concerts c ON c.id = ss.concert_id
+  WHERE ss.ended_at IS NULL
+    AND ss.expires_at > ?
+  ORDER BY ss.started_at DESC
+  LIMIT 1
+`).bind(now).first();
 
       if (!concert) {
         return json({
@@ -361,7 +370,12 @@ try {
 
     if (path === "public/suggest" && method === "POST") {
       const data = await readBody(request);
-      const concert = await activeConcert(env.DB);
+const session = await getActiveStageSession(env.DB, data?.token);
+const concert = session
+  ? await env.DB.prepare(`
+      SELECT * FROM concerts WHERE id = ?
+    `).bind(session.concert_id).first()
+  : null;
 
       if (!concert) {
         return fail("Aucun concert en cours.", 409);
@@ -398,8 +412,13 @@ try {
     }
 
     if (path === "public/vote" && method === "POST") {
-      const data = await readBody(request);
-      const concert = await activeConcert(env.DB);
+     const data = await readBody(request);
+const session = await getActiveStageSession(env.DB, data?.token);
+const concert = session
+  ? await env.DB.prepare(`
+      SELECT * FROM concerts WHERE id = ?
+    `).bind(session.concert_id).first()
+  : null;
 
       if (!concert) {
         return fail("Aucun concert en cours.", 409);
@@ -980,7 +999,16 @@ try {
 
     if (path === "artist/control" && method === "POST") {
       const data = await readBody(request);
-      const concert = await activeConcert(env.DB);
+      const now = Math.floor(Date.now() / 1000);
+const concert = await env.DB.prepare(`
+  SELECT c.*
+  FROM stage_sessions ss
+  JOIN concerts c ON c.id = ss.concert_id
+  WHERE ss.ended_at IS NULL
+    AND ss.expires_at > ?
+  ORDER BY ss.started_at DESC
+  LIMIT 1
+`).bind(now).first();
 
       if (!concert) {
         return fail("Aucun concert actif.", 404);
@@ -1069,7 +1097,16 @@ try {
       const data = await readBody(request);
       const status = data?.status;
       const suggestionId = String(data?.id || "");
-      const concert = await activeConcert(env.DB);
+      const now = Math.floor(Date.now() / 1000);
+const concert = await env.DB.prepare(`
+  SELECT c.*
+  FROM stage_sessions ss
+  JOIN concerts c ON c.id = ss.concert_id
+  WHERE ss.ended_at IS NULL
+    AND ss.expires_at > ?
+  ORDER BY ss.started_at DESC
+  LIMIT 1
+`).bind(now).first();
 
       if (!concert) {
         return fail("Aucun concert actif.", 404);
