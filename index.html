@@ -731,7 +731,12 @@ let stageSyncTimer = null;
   alert('Erreur de synchronisation : ' + error.message);
 });
 };
-  if (stageActive) syncStage();
+  if (stageActive) {
+  alert('Synchronisation lancée : ' + cur.title);
+  syncStage();
+} else {
+  alert('Attention : stageActive est désactivé !');
+}
  const step=t=>{if(!on)return;acc+=(t-last)/1000*speed;last=t;const px=Math.floor(acc);if(px){$('#scroller').scrollTop+=px;acc-=px}raf=requestAnimationFrame(step)};
  const start=async()=>{
    if(on)return;
