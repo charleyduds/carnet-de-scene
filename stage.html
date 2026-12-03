@@ -39,14 +39,16 @@
     .song span { color: #9ca3af; font-size: 13px; }
     #reader { display: none; }
     #reader h2 { font-size: 22px; }
-    #lyrics {
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-      font-size: 19px;
-      line-height: 1.8;
-      min-height: 65vh;
-      padding: 12px 0 50vh;
-    }
+#lyrics {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 19px;
+  line-height: 1.8;
+  height: 65vh;
+  overflow-y: auto;
+  padding: 12px 0 50vh;
+  scroll-behavior: auto;
+}
     button {
       border: 0;
       border-radius: 9px;
@@ -141,28 +143,19 @@
       window.scrollTo(0, 0);
     }
 
-    function applySession(session) {
-      if (!session.current_song_id) return;
+  function applySession(session) {
+  if (!session.current_song_id) return;
 
-      if (session.current_song_id !== currentSongId) {
-        openSong(session.current_song_id);
-      }
+  if (session.current_song_id !== currentSongId) {
+    openSong(session.current_song_id);
+  }
 
-      const age = Math.max(
-        0,
-        (Date.now() / 1000 - session.updated_at)
-      );
+  $('status').textContent = session.is_playing
+    ? 'Défilement synchronisé'
+    : 'En attente du musicien';
 
-      $('status').textContent = session.is_playing
-        ? 'Défilement synchronisé'
-        : 'En attente du musicien';
-
-      if (session.is_playing && lastUpdated !== session.updated_at) {
-        $('lyrics').scrollTop =
-          session.scroll_position + age * 12;
-        lastUpdated = session.updated_at;
-      }
-    }
+  $('lyrics').scrollTop = session.scroll_position;
+}
 
     function escapeHtml(value) {
       return String(value).replace(/[&<>"']/g, c => ({
