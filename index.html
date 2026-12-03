@@ -510,8 +510,9 @@ function vSet(){
     const url = location.origin + '/stage.html?token=' + encodeURIComponent(result.token);
     const popup = document.createElement('div');
 popup.style.cssText = 'position:fixed;inset:0;background:#000b;z-index:9999;display:grid;place-items:center;padding:20px';
-popup.innerHTML = '<div style="background:white;color:#111;padding:25px;border-radius:16px;text-align:center;max-width:340px;width:100%"><h2>Concert public démarré !</h2><p>Fais scanner ce QR code au public</p><div id="stage-qr" style="display:flex;justify-content:center;margin:20px"></div><p style="font-size:12px;overflow-wrap:anywhere">Accès valable 4 heures maximum</p><button id="stage-stop" style="background:#b91c1c;color:white;padding:12px 20px">🔴 Terminer le concert</button></div>';
+popup.innerHTML = '<div style="background:white;color:#111;padding:25px;border-radius:16px;text-align:center;max-width:340px;width:100%"><h2>Concert public démarré !</h2><button id="stage-hide" style="background:#374151;color:white;padding:13px 22px;margin:10px 0 20px">Masquer le QR code</button><p>Fais scanner ce QR code au public</p><div id="stage-qr" style="display:flex;justify-content:center;margin:20px"></div><p style="font-size:12px;overflow-wrap:anywhere">Accès valable 4 heures maximum</p><div style="margin-top:35px;padding-top:20px;border-top:1px solid #ddd"><button id="stage-stop" style="background:#b91c1c;color:white;padding:14px 22px">🔴 Terminer définitivement le concert</button></div></div>';
 document.body.appendChild(popup);
+    document.getElementById('stage-hide').onclick = () => popup.remove();
 new QRCode(document.getElementById('stage-qr'), { text: url, width: 220, height: 220 });
 document.getElementById('stage-stop').onclick = async () => {
   if (!confirm('Terminer le concert public ? Le QR code ne fonctionnera plus.')) return;
