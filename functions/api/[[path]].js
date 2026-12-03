@@ -336,18 +336,18 @@ const concert = await env.DB.prepare(`
 
       const songs = await env.DB.prepare(`
   SELECT
-    s.id,
-    s.title,
-    s.artist,
-    s.body,
-    cs.position,
-    (
-      SELECT COUNT(*)
-      FROM votes v
-      WHERE v.concert_id = cs.concert_id
-        AND v.song_id = cs.song_id
-    ) AS heart_count
-  FROM concert_songs cs
+ s.id,
+s.title,
+s.artist,
+s.body,
+cs.position,
+(
+  SELECT COUNT(*)
+  FROM votes v
+  WHERE v.concert_id = cs.concert_id
+    AND v.song_id = cs.song_id
+) AS heart_count
+FROM concert_songs cs
   JOIN songs s ON s.id = cs.song_id
   WHERE cs.concert_id = ?
   ORDER BY cs.position
@@ -459,18 +459,24 @@ const concert = session
         return fail("Ce concert n'est plus accessible.", 404);
       }
 
-      const songs = await env.DB.prepare(`
-        SELECT
-          s.id,
-          s.title,
-          s.artist,
-          s.body,
-          cs.position
-        FROM concert_songs cs
-        JOIN songs s ON s.id = cs.song_id
-        WHERE cs.concert_id = ?
-        ORDER BY cs.position
-      `).bind(session.concert_id).all();
+    const songs = await env.DB.prepare(`
+  SELECT
+    s.id,
+    s.title,
+    s.artist,
+    s.body,
+    cs.position,
+    (
+      SELECT COUNT(*)
+      FROM votes v
+      WHERE v.concert_id = cs.concert_id
+        AND v.song_id = cs.song_id
+    ) AS heart_count
+  FROM concert_songs cs
+  JOIN songs s ON s.id = cs.song_id
+  WHERE cs.concert_id = ?
+  ORDER BY cs.position
+`).bind(session.concert_id).all();
 
       return json({
         concert: {
