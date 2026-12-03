@@ -200,7 +200,8 @@ let view = 'list',
     raf = null,
     lock = null,
     curSet = null,
-    pos = 0;
+    pos = 0,
+    stageAdminReturn = 'sets';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
@@ -404,7 +405,7 @@ function render(){
   app.classList.remove('reading');
   document.body.dataset.mode=S.mode;
 
-  ({list:vList,edit:vEdit,play:vPlay,sets:vSets,set:vSet,chords:vChords})[view]();
+  ({list:vList,edit:vEdit,play:vPlay,sets:vSets,set:vSet,chords:vChords,stageAdmin:vStageAdmin})[view]();
 
   if(authenticated){
     const header = app.querySelector('header');
@@ -474,17 +475,134 @@ function vSets(){
  $('#new').onclick=()=>{const n=prompt('Nom du concert (ex. Terrasse du 14 juillet)');if(!n||!n.trim())return;curSet={id:Date.now()+'',name:n.trim(),ids:[]};S.sets.push(curSet);save();view='set';render()};
  document.querySelectorAll('.song').forEach(e=>{const go=()=>{curSet=S.sets.find(s=>s.id===e.dataset.id);view='set';render()};e.onclick=go;e.onkeydown=ev=>{if(ev.key==='Enter')go()}});
 }
+async function vStageAdmin(){
+  app.innerHTML = `
+    <header>
+      <h1>🎤 Espace public</h1>
+      <button id="stage-admin-back">Retour</button>
+    </header>
+    <main>
+      <p id="stage-admin-status">Chargement du concert...</p>
+      <section id="stage-admin-content"></section>
+    </main>
+  `;
 
+  $('#stage-admin-back').onclick = () => {
+    view = stageAdminReturn;
+    render();
+  };
+
+  const status = $('#stage-admin-status');
+  const content = $('#stage-admin-content');
+
+  try {
+    const data = await api('artist/dashboard');
+
+    if (!data.concert) {
+      status.textContent = 'Aucun concert public actif.';
+      return;
+    }
+
+    status.textContent = data.concert.name;
+
+    content.innerHTML = `
+      <h2>Participation du public</h2>
+      <div class="row">
+        <button id="toggle-suggestions">
+          ${data.concert.suggestions_open ? 'Fermer les suggestions' : 'Ouvrir les suggestions'}
+        </button>
+        <button id="toggle-voting">
+          ${data.concert.voting_open ? 'Fermer les votes' : 'Ouvrir les votes'}
+        </button>
+      </div>
+
+      <h2>Votes par chanson</h2>
+      ${data.songs.length ? data.songs.map(song => `
+        <div class="song">
+          <div>
+            <b>${esc(song.title)}</b>
+            <span>${esc(song.artist || '')}</span>
+          </div>
+          <b>${song.votes} vote${Number(song.votes) > 1 ? 's' : ''}</b>
+        </div>
+      `).join('') : '<p>Aucune chanson.</p>'}
+
+      <h2>Suggestions du public</h2>
+      ${data.suggestions.length ? data.suggestions.map(suggestion => `
+        <div class="song">
+          <div>
+            <b>${esc(suggestion.title)}</b>
+            <span>${esc(suggestion.artist || '')}</span>
+            ${suggestion.note ? `<p>${esc(suggestion.note)}</p>` : ''}
+            <small>${esc(suggestion.status || 'En attente')}</small>
+          </div>
+          <div class="row">
+            <button data-approve="${esc(suggestion.id)}">Accepter</button>
+            <button data-reject="${esc(suggestion.id)}">Refuser</button>
+          </div>
+        </div>
+      `).join('') : '<p>Aucune suggestion pour le moment.</p>'}
+    `;
+
+    $('#toggle-suggestions').onclick = async () => {
+      await api('artist/control', {
+        method: 'POST',
+        body: JSON.stringify({
+          suggestions_open: !data.concert.suggestions_open
+        })
+      });
+      vStageAdmin();
+    };
+
+    $('#toggle-voting').onclick = async () => {
+      await api('artist/control', {
+        method: 'POST',
+        body: JSON.stringify({
+          voting_open: !data.concert.voting_open
+        })
+      });
+      vStageAdmin();
+    };
+
+    content.querySelectorAll('[data-approve]').forEach(button => {
+      button.onclick = () => updateSuggestion(button.dataset.approve, 'approved');
+    });
+
+    content.querySelectorAll('[data-reject]').forEach(button => {
+      button.onclick = () => updateSuggestion(button.dataset.reject, 'rejected');
+    });
+
+  } catch (error) {
+    status.textContent = 'Erreur : ' + error.message;
+  }
+}
+
+async function updateSuggestion(id, status){
+  try {
+    await api('artist/suggestion', {
+      method: 'POST',
+      body: JSON.stringify({ id, status })
+    });
+    vStageAdmin();
+  } catch (error) {
+    alert('Erreur : ' + error.message);
+  }
+}
 function vSet(){
  curSet.ids=curSet.ids.filter(i=>S.songs.some(s=>s.id===i));
  const T=i=>S.songs.find(s=>s.id===i),L=curSet.ids;
  const free=S.songs.filter(s=>!L.includes(s.id)).sort((a,b)=>a.title.localeCompare(b.title,'fr'));
- app.innerHTML=`<header><h1>${esc(curSet.name)}</h1><button id="back">Concerts</button><button class="main" id="run">Lancer</button><button id="stage-start" style="background:#b91c1c;color:white;font-weight:bold">📡 Démarrer le concert public</button></header><main>
+ app.innerHTML=`<header><h1>${esc(curSet.name)}</h1><button id="back">Concerts</button><button class="main" id="run">Lancer</button><button id="stage-start" style="background:#b91c1c;color:white;font-weight:bold">📡 Démarrer le concert public</button><button id="stage-admin">🎤 Espace public</button></header><main>
  ${L.length?L.map((i,n)=>`<div class="song" style="cursor:default"><div><b>${n+1}. ${esc(T(i).title)}</b><span>${esc(T(i).artist||'')}</span></div><span class="row" style="margin:0"><button class="pill" data-u="${n}" aria-label="Monter">↑</button><button class="pill" data-d="${n}" aria-label="Descendre">↓</button><button class="pill" data-x="${n}" aria-label="Retirer de la liste">✕</button></span></div>`).join(''):'<div class="empty"><p><b>Cette liste est vide.</b></p><p>Ajoute des chansons ci-dessous.</p></div>'}
  <div class="row">${free.length?`<select id="pick" aria-label="Chanson à ajouter">${free.map(s=>`<option value="${s.id}">${esc(s.title)}</option>`).join('')}</select><button id="addto">Ajouter à la liste</button>`:'<span class="hint">Toutes tes chansons sont déjà dans cette liste.</span>'}</div>
  <div class="row"><button id="ren">Renommer</button><button id="rm">Supprimer ce concert</button></div></main>`;
  const sv=()=>{save();render()};
  $('#back').onclick=()=>{view='sets';render()};
+  $('#stage-admin').onclick = () => {
+  stageAdminReturn = 'set';
+  view = 'stageAdmin';
+  render();
+};
  $('#run').onclick=()=>{if(!L.length){alert('Ajoute au moins une chanson.');return}pos=0;openAt()};
   $('#stage-start').onclick = async () => {
   if (!L.length) {
