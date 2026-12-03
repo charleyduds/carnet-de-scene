@@ -503,6 +503,9 @@ try {
     if (!authorized(request, env)) {
       return fail("Accès privé.", 401);
     }
+  if (!["GET", "HEAD", "OPTIONS"].includes(method) && !isSameOrigin(request)) {
+      return fail("Origine non autorisée.", 403);
+    }
     // Récupérer toutes les chansons.
 
     if (path === "artist/songs" && method === "GET") {
@@ -531,7 +534,7 @@ try {
       if (data.songs.length > 500) {
         return fail("Trop de chansons dans cet import.");
       }
-
+     
       const statements = [];
 
       for (const song of data.songs) {
@@ -678,7 +681,7 @@ try {
         return fail("Nom de concert manquant.");
       }
 
-      const songIds = Array.isArray(data.song_ids)
+      const songIds = Array.isArray(data?.song_ids)
         ? [...new Set(data.song_ids.map(String))]
         : [];
 
