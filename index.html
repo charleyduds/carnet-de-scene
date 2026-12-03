@@ -475,7 +475,8 @@ function openAt(){
   view='play';
   render();
 
-  if(stageActive){
+  alert('État du concert public : ' + stageActive);
+if(stageActive){
     api('artist/stage/state',{
       method:'POST',
       body:JSON.stringify({
