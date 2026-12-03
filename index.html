@@ -543,6 +543,10 @@ function vPlay(){
   render();
 };
 
+ $('#back').onclick = goBack;
+ const hudBack = $('#hud-back');
+ if (hudBack) hudBack.onclick = goBack;
+
  if(curSet){const mv=d=>{const n=pos+d;if(n<0||n>=curSet.ids.length)return;stop();pos=n;openAt()};$('#pv').onclick=()=>mv(-1);$('#nx').onclick=()=>mv(1)}
  $('#edit').onclick=()=>{stop();view='edit';render()};
  $('#ch').onclick=()=>{stop();dt=cur.text;sel=null;view='chords';render()};
