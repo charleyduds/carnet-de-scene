@@ -160,6 +160,7 @@ input[type=range]{width:110px}
 </head>
 <body data-mode="soleil">
 <div id="app"></div>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 const KEY = 'carnet-v1';
 
@@ -192,7 +193,7 @@ let S = load();
 
 S.songs = S.songs || [];
 S.sets = S.sets || [];
-
+let stageActive = false;
 let view = 'list',
     cur = null,
     speed = 0,
@@ -478,13 +479,56 @@ function vSet(){
  curSet.ids=curSet.ids.filter(i=>S.songs.some(s=>s.id===i));
  const T=i=>S.songs.find(s=>s.id===i),L=curSet.ids;
  const free=S.songs.filter(s=>!L.includes(s.id)).sort((a,b)=>a.title.localeCompare(b.title,'fr'));
- app.innerHTML=`<header><h1>${esc(curSet.name)}</h1><button id="back">Concerts</button><button class="main" id="run">Lancer</button></header><main>
+ app.innerHTML=`<header><h1>${esc(curSet.name)}</h1><button id="back">Concerts</button><button class="main" id="run">Lancer</button><button id="stage-start" style="background:#b91c1c;color:white;font-weight:bold">📡 Démarrer le concert public</button></header><main>
  ${L.length?L.map((i,n)=>`<div class="song" style="cursor:default"><div><b>${n+1}. ${esc(T(i).title)}</b><span>${esc(T(i).artist||'')}</span></div><span class="row" style="margin:0"><button class="pill" data-u="${n}" aria-label="Monter">↑</button><button class="pill" data-d="${n}" aria-label="Descendre">↓</button><button class="pill" data-x="${n}" aria-label="Retirer de la liste">✕</button></span></div>`).join(''):'<div class="empty"><p><b>Cette liste est vide.</b></p><p>Ajoute des chansons ci-dessous.</p></div>'}
  <div class="row">${free.length?`<select id="pick" aria-label="Chanson à ajouter">${free.map(s=>`<option value="${s.id}">${esc(s.title)}</option>`).join('')}</select><button id="addto">Ajouter à la liste</button>`:'<span class="hint">Toutes tes chansons sont déjà dans cette liste.</span>'}</div>
  <div class="row"><button id="ren">Renommer</button><button id="rm">Supprimer ce concert</button></div></main>`;
  const sv=()=>{save();render()};
  $('#back').onclick=()=>{view='sets';render()};
  $('#run').onclick=()=>{if(!L.length){alert('Ajoute au moins une chanson.');return}pos=0;openAt()};
+  $('#stage-start').onclick = async () => {
+  if (!L.length) {
+    alert('Ajoute au moins une chanson.');
+    return;
+  }
+
+  if (!confirm('Démarrer le concert public ? Les spectateurs pourront accéder aux paroles via un QR code pendant 4 heures maximum.')) {
+    return;
+  }
+
+  try {
+    const result = await api('artist/stage/start', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: curSet.name,
+        song_ids: L
+      })
+    });
+
+    stageActive = true;
+    pos = 0;
+    const url = location.origin + '/stage.html?token=' + encodeURIComponent(result.token);
+    const popup = document.createElement('div');
+popup.style.cssText = 'position:fixed;inset:0;background:#000b;z-index:9999;display:grid;place-items:center;padding:20px';
+popup.innerHTML = '<div style="background:white;color:#111;padding:25px;border-radius:16px;text-align:center;max-width:340px;width:100%"><h2>Concert public démarré !</h2><p>Fais scanner ce QR code au public</p><div id="stage-qr" style="display:flex;justify-content:center;margin:20px"></div><p style="font-size:12px;overflow-wrap:anywhere">Accès valable 4 heures maximum</p><button id="stage-stop" style="background:#b91c1c;color:white;padding:12px 20px">🔴 Terminer le concert</button></div>';
+document.body.appendChild(popup);
+new QRCode(document.getElementById('stage-qr'), { text: url, width: 220, height: 220 });
+document.getElementById('stage-stop').onclick = async () => {
+  if (!confirm('Terminer le concert public ? Le QR code ne fonctionnera plus.')) return;
+
+  try {
+    await api('artist/stage/stop', { method: 'POST' });
+    stageActive = false;
+    popup.remove();
+    alert('Concert terminé. L’accès du public est fermé.');
+  } catch (error) {
+    alert('Erreur : ' + error.message);
+  }
+};
+  } catch (error) {
+    alert('Impossible de démarrer le concert : ' + error.message);
+  }
+};
  document.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{const n=+b.dataset.u;if(n>0){[L[n-1],L[n]]=[L[n],L[n-1]];sv()}});
  document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{const n=+b.dataset.d;if(n<L.length-1){[L[n+1],L[n]]=[L[n],L[n+1]];sv()}});
  document.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{L.splice(+b.dataset.x,1);sv()});
@@ -552,10 +596,27 @@ function vPlay(){
  $('#ch').onclick=()=>{stop();dt=cur.text;sel=null;view='chords';render()};
  
  let on=false,last=0,acc=0;
+let stageSyncTimer = null;
+  const syncStage = () => {
+  if (!stageActive || !curSet) return;
+  api('artist/stage/state', {
+    method: 'POST',
+    body: JSON.stringify({
+      current_song_id: cur.id,
+      scroll_position: $('#scroller').scrollTop,
+      is_playing: on
+    })
+  }).catch(console.error);
+};
+  if (stageActive) syncStage();
  const step=t=>{if(!on)return;acc+=(t-last)/1000*speed;last=t;const px=Math.floor(acc);if(px){$('#scroller').scrollTop+=px;acc-=px}raf=requestAnimationFrame(step)};
  const start=async()=>{
    if(on)return;
    on=true;
+   if (stageActive) {
+  syncStage();
+  stageSyncTimer = setInterval(syncStage, 1000);
+}
    if(!speed) updateSpeed(12);
    app.classList.add('reading');
    last=performance.now();
@@ -563,16 +624,22 @@ function vPlay(){
    try{lock=await navigator.wakeLock.request('screen')}catch(e){}
  };
  window.stop=()=>{
-   on=false;
-   cancelAnimationFrame(raf);
-   app.classList.remove('reading');
-   try{lock&&lock.release()}catch(e){}
- };
+  on=false;
+  cancelAnimationFrame(raf);
+  clearInterval(stageSyncTimer);
+  stageSyncTimer = null;
+  if (stageActive) syncStage();
+  app.classList.remove('reading');
+  try{lock&&lock.release()}catch(e){}
+};
  const pause=()=>{
    on=false;
    cancelAnimationFrame(raf);
+   clearInterval(stageSyncTimer);
+   stageSyncTimer = null;
+   if (stageActive) syncStage();
    app.classList.remove('reading');
- };
+};
  $('#go').onclick=start;
  $('#hud-pause').onclick=pause;
  $('#sheet').onclick=()=>on?pause():0;
