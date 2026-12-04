@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111827">
+  <title>Carnet de scène · Concert</title>
+   <style>
+     #current-song {
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: #1f2937;
+  border: 1px solid #4b5563;
+  border-radius: 9px;
+  color: #f9fafb;
+  font-size: 15px;
+  font-weight: 600;
+}
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #111827;
+      color: #f9fafb;
+      font-family: system-ui, sans-serif;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: #111827;
+      padding: 18px;
+      border-bottom: 1px solid #374151;
+    }
+    h1 { font-size: 21px; margin: 0 0 5px; }
+    #subtitle { color: #9ca3af; font-size: 13px; }
+    main { padding: 16px; max-width: 760px; margin: auto; }
+    #songs { display: grid; gap: 10px; }
+    .song {
+      padding: 16px;
+      background: #1f2937;
+      border: 1px solid #374151;
+      border-radius: 12px;
+      text-align: left;
+      color: white;
+      font: inherit;
+      cursor: pointer;
+    }
+    .song b { display: block; font-size: 17px; }
+    .song span { color: #9ca3af; font-size: 13px; }
+    #reader { display: none; }
+    #reader h2 { font-size: 22px; }
+#lyrics {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 19px;
+  line-height: 1.8;
+  height: 65vh;
+  overflow-y: auto;
+  padding: 12px 0 50vh;
+  scroll-behavior: auto;
+}
+    button {
+      border: 0;
+      border-radius: 9px;
+      padding: 11px 15px;
+      font: inherit;
+      cursor: pointer;
+    }
+    #back { background: #374151; color: white; }
+    #status { color: #9ca3af; font-size: 13px; margin-top: 15px; }
+    .error { color: #fca5a5; }
+     #suggestions {
+  margin-top: 25px;
+  padding: 16px;
+  background: #1f2937;
+  border: 1px solid #374151;
+  border-radius: 12px;
+}
+
+#suggestions input,
+#suggestions textarea {
+  display: block;
+  width: 100%;
+  margin: 10px 0;
+  padding: 12px;
+  border: 1px solid #4b5563;
+  border-radius: 8px;
+  background: #111827;
+  color: white;
+  font: inherit;
+}
+
+#suggestions textarea {
+  min-height: 75px;
+}
+
+#send-suggestion {
+  background: #2563eb;
+  color: white;
+  font-weight: bold;
+}
+
+#voting {
+  margin-top: 25px;
+  padding: 16px;
+  background: #1f2937;
+  border: 1px solid #374151;
+  border-radius: 12px;
+}
+
+.vote-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 12px;
+  background: #111827;
+  border-radius: 8px;
+}
+
+.vote-item button {
+  background: #2563eb;
+  color: white;
+  font-weight: bold;
+}
+
+/* Mode lecture : priorité aux paroles */
+body.reading #selection,
+body.reading #suggestions,
+body.reading #voting,
+body.reading #status {
+  display: none;
+}
+
+body.reading header {
+  padding: 8px 14px;
+}
+
+body.reading #subtitle,
+body.reading #current-song {
+  display: none;
+}
+
+body.reading main {
+  padding: 8px 14px;
+}
+
+body.reading #reader {
+  display: block;
+}
+
+body.reading #song-title {
+  font-size: 23px;
+  margin: 12px 0;
+}
+
+body.reading #lyrics {
+  font-size: 23px;
+  line-height: 1.9;
+  height: calc(100dvh - 150px);
+  padding: 10px 0 30vh;
+  overflow-y: auto;
+}
+  </style>
+</head>
+<body>
+  <header>
+    <h1 id="concert-name">Concert</h1>
+    <div id="subtitle">Carnet de scène · Accès public</div>
+    <div id="current-song">🎵 En attente de la première chanson</div>
+  </header>
+
+  <main>
+    <section id="selection">
+      <h2>Choisis une chanson</h2>
+      <div id="songs"></div>
+    </section>
+    <section id="suggestions">
+  <h2>🎶 Proposer une chanson</h2>
+  <input id="suggestion-title" type="text" placeholder="Titre de la chanson">
+    <button id="send-suggestion">Envoyer ma suggestion</button>
+  <p id="suggestion-status"></p>
+</section>
+    <section id="voting">
+  <h2>❤️ Cette chanson te plaît ?</h2>
+  <div id="heart-vote">
+    <button id="send-heart" type="button">❤️</button>
+    <span id="heart-count">0 cœurs</span>
+  </div>
+  <p id="vote-status"></p>
+</section>
+
+    <section id="reader">
+      <button id="back">← Toutes les chansons</button>
+      <h2 id="song-title"></h2>
+      <div id="lyrics"></div>
+    </section>
+
+    <p id="status">Connexion au concert...</p>
+  </main>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const token = params.get('token');
+
+    const $ = id => document.getElementById(id);
+    let songs = [];
+    let currentSongId = null;
+    let liveSongId = null;
+    let lastUpdated = 0;
+    let timer = null;
+let heartCount = 0;
+
+$('send-heart').onclick = () => {
+  sendHeart();
+};
+    async function loadConcert() {
+      if (!token) throw new Error('Lien de concert invalide.');
+
+      const response = await fetch(
+        '/api/public/stage?token=' + encodeURIComponent(token),
+        { cache: 'no-store' }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Ce concert n’est plus accessible.');
+      }
+
+      songs = data.songs || [];
+      $('concert-name').textContent = data.concert.name;
+    renderSongs();
+liveSongId = data.session.current_song_id;
+            console.log('Chanson reçue du serveur :', liveSongId);
+
+const liveSong = songs.find(song => song.id === liveSongId);
+heartCount = Number(liveSong?.heart_count || 0);
+
+$('heart-count').textContent =
+  heartCount + (heartCount > 1 ? ' cœurs' : ' cœur');
+      const currentSong = songs.find(
+  song => song.id === data.session.current_song_id
+);
+
+$('current-song').textContent = currentSong
+  ? '🎵 En cours : ' + currentSong.title
+  : '🎵 En attente de la première chanson';
+
+      $('status').textContent = liveSongId
+  ? 'ID reçu : ' + liveSongId + ' | Chanson : ' + (currentSong ? currentSong.title : 'introuvable dans la liste')
+  : 'Le serveur ne transmet aucun ID de chanson.';
+      $('status').classList.remove('error');
+        }
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  })[char]);
+}
+    function renderSongs() {
+      $('songs').innerHTML = songs.map(song => `
+        <button class="song" data-id="${escapeHtml(song.id)}">
+          <b>${escapeHtml(song.title)}</b>
+          <span>${escapeHtml(song.artist || '')}</span>
+        </button>
+      `).join('');
+
+      document.querySelectorAll('.song').forEach(button => {
+        button.onclick = () => openSong(button.dataset.id);
+      });
+    }
+
+   async function sendHeart() {
+  const status = $('vote-status');
+
+  if (!liveSongId) {
+    status.textContent = "Aucune chanson n'est en cours.";
+    return;
+  }
+
+  try {
+    const response = await fetch('/api/public/vote', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        token,
+        song_id: liveSongId
+      })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "Impossible d'envoyer le cœur.");
+    }
+
+    heartCount++;
+    $('heart-count').textContent =
+      heartCount + (heartCount > 1 ? ' cœurs' : ' cœur');
+
+    status.textContent = 'Merci pour ton cœur ! ❤️';
+  } catch (error) {
+    status.textContent = error.message;
+  }
+}
+   function openSong(id) {
+  const song = songs.find(item => item.id === id);
+  if (!song) return;
+
+  currentSongId = id;
+  document.body.classList.add('reading');
+
+  $('selection').style.display = 'none';
+  $('reader').style.display = 'block';
+  $('song-title').textContent = song.title;
+  $('lyrics').textContent = song.body || '';
+
+  window.scrollTo(0, 0);
+}
+$('send-suggestion').onclick = async () => {
+ const title = $('suggestion-title').value.trim();
+  const status = $('suggestion-status');
+
+  if (!title) {
+    status.textContent = 'Indique le titre de la chanson.';
+    return;
+  }
+
+  try {
+    const response = await fetch('/api/public/suggest', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, title })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || 'Impossible d’envoyer la suggestion.');
+    }
+
+    status.textContent = 'Suggestion envoyée ! Merci 🎶';
+    $('suggestion-title').value = '';
+      } catch (error) {
+    status.textContent = error.message;
+  }
+};
+    $('back').onclick = () => {
+      document.body.classList.remove('reading');
+      currentSongId = null;
+      $('reader').style.display = 'none';
+      $('selection').style.display = 'block';
+      window.scrollTo(0, 0);
+    };
+
+    async function refresh() {
+      try {
+        await loadConcert();
+      } catch (error) {
+        $('status').textContent = error.message;
+        $('status').classList.add('error');
+        clearInterval(timer);
+      }
+    }
+
+    refresh();
+    timer = setInterval(refresh, 2000);
+  </script>
+</body>
+</html>
