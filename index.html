@@ -697,10 +697,42 @@ function vSet(){
  const T=i=>S.songs.find(s=>s.id===i),L=curSet.ids;
  const free=S.songs.filter(s=>!L.includes(s.id)).sort((a,b)=>a.title.localeCompare(b.title,'fr'));
  app.innerHTML=`<header><h1>${esc(curSet.name)}</h1><button id="back">Concerts</button><button class="main" id="run">Lancer</button><button id="stage-start" style="background:#b91c1c;color:white;font-weight:bold">📡 Démarrer le concert public</button><button id="stage-admin">🎤 Espace public</button></header><main>
- ${L.length?L.map((i,n)=>`<div class="song" style="cursor:default"><div><b>${n+1}. ${esc(T(i).title)}</b><span>${esc(T(i).artist||'')}</span></div><span class="row" style="margin:0"><button class="pill" data-u="${n}" aria-label="Monter">↑</button><button class="pill" data-d="${n}" aria-label="Descendre">↓</button><button class="pill" data-x="${n}" aria-label="Retirer de la liste">✕</button></span></div>`).join(''):'<div class="empty"><p><b>Cette liste est vide.</b></p><p>Ajoute des chansons ci-dessous.</p></div>'}
+ ${L.length?L.map((i,n)=>`<div class="song concert-song" data-index="${n}" style="cursor:grab;touch-action:pan-y"><div style="display:flex;align-items:center;gap:10px"><span class="drag-handle" style="font-size:22px;cursor:grab;touch-action:none">☰</span><div><b>${n+1}. ${esc(T(i).title)}</b><span>${esc(T(i).artist||'')}</span></div></div><span class="row" style="margin:0"><button class="pill" data-u="${n}" aria-label="Monter">↑</button><button class="pill" data-d="${n}" aria-label="Descendre">↓</button><button class="pill" data-x="${n}" aria-label="Retirer de la liste">✕</button></span></div>`).join(''):'<div class="empty"><p><b>Cette liste est vide.</b></p><p>Ajoute des chansons ci-dessous.</p></div>'}
  <div class="row">${free.length?`<select id="pick" aria-label="Chanson à ajouter">${free.map(s=>`<option value="${s.id}">${esc(s.title)}</option>`).join('')}</select><button id="addto">Ajouter à la liste</button>`:'<span class="hint">Toutes tes chansons sont déjà dans cette liste.</span>'}</div>
  <div class="row"><button id="ren">Renommer</button><button id="rm">Supprimer ce concert</button></div></main>`;
  const sv=()=>{save();render()};
+  let dragFrom = null;
+
+document.querySelectorAll('.drag-handle').forEach(handle => {
+  handle.addEventListener('pointerdown', ev => {
+    ev.preventDefault();
+    dragFrom = Number(handle.closest('.concert-song').dataset.index);
+    handle.setPointerCapture(ev.pointerId);
+  });
+
+  handle.addEventListener('pointerup', ev => {
+    if (dragFrom === null) return;
+
+    const target = document.elementFromPoint(ev.clientX, ev.clientY)
+      ?.closest('.concert-song');
+
+    if (target) {
+      const to = Number(target.dataset.index);
+
+      if (to !== dragFrom) {
+        const moved = L.splice(dragFrom, 1)[0];
+        L.splice(to, 0, moved);
+        sv();
+      }
+    }
+
+    dragFrom = null;
+  });
+
+  handle.addEventListener('pointercancel', () => {
+    dragFrom = null;
+  });
+});
  $('#back').onclick=()=>{view='sets';render()};
   $('#stage-admin').onclick = () => {
   stageAdminReturn = 'set';
