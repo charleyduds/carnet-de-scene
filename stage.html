@@ -125,7 +125,18 @@ h2 {
 #suggestions textarea::placeholder {
   color: #71809d;
 }
-
+#suggestions select {
+  display: block;
+  width: 100%;
+  margin: 12px 0;
+  padding: 14px;
+  border: 1px solid #a78bfa;
+  border-radius: 11px;
+  background: #0e1629;
+  color: white;
+  font: inherit;
+  font-size: 15px;
+}
 #send-suggestion {
   width: 100%;
   padding: 14px;
@@ -266,7 +277,9 @@ button:active {
 
   <section id="suggestions">
     <h2>🎶 Proposer une chanson</h2>
-    <input id="suggestion-title" type="text" placeholder="Titre de la chanson">
+    <select id="suggestion-song">
+  <option value="">🎡 Choisis une chanson...</option>
+</select>
     <button id="send-suggestion">Envoyer ma suggestion</button>
     <p id="suggestion-status"></p>
   </section>
@@ -348,7 +361,20 @@ async function loadConcert() {
     throw new Error(data.error || 'Ce concert n’est plus accessible.');
   }
 
-  songs = data.songs || [];
+songs = data.songs || [];
+const select = $('suggestion-song');
+
+if (select.options.length !== songs.length + 1) {
+  select.innerHTML =
+    '<option value="">🎡 Choisis une chanson...</option>';
+
+  songs.forEach(song => {
+    const option = document.createElement('option');
+    option.value = song.id;
+    option.textContent = song.title;
+    select.appendChild(option);
+  });
+}
   $('concert-name').textContent = data.concert.name;
 
   liveSongId = data.session.current_song_id;
@@ -377,19 +403,19 @@ async function loadConcert() {
 }
 
 $('send-suggestion').onclick = async () => {
- const title = $('suggestion-title').value.trim();
+  const songId = $('suggestion-song').value;
   const status = $('suggestion-status');
 
-  if (!title) {
-    status.textContent = 'Indique le titre de la chanson.';
-    return;
-  }
+  if (!songId) {
+  status.textContent = 'Choisis une chanson dans la liste.';
+  return;
+}
 
   try {
     const response = await fetch('/api/public/suggest', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token, title })
+      body: JSON.stringify({ token, song_id: songId })
     });
 
     const data = await response.json();
@@ -399,7 +425,7 @@ $('send-suggestion').onclick = async () => {
     }
 
     status.textContent = 'Suggestion envoyée ! Merci 🎶';
-    $('suggestion-title').value = '';
+    $('suggestion-song').value = '';
       } catch (error) {
     status.textContent = error.message;
   }
