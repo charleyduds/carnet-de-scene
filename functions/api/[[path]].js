@@ -351,7 +351,7 @@ FROM concert_songs cs
   JOIN songs s ON s.id = cs.song_id
   WHERE cs.concert_id = ?
   ORDER BY cs.position
-`).bind(session.concert_id).all();
+`).bind(concert.id).all();
 
       const suggestions = await env.DB.prepare(`
         SELECT id, title, artist
@@ -404,8 +404,7 @@ if (!selectedSong) {
 const title = selectedSong.title;
 const artist = selectedSong.artist || "";
 const note = "";
-      const artist = String(data?.artist || "").trim().slice(0, 100);
-      const note = String(data?.note || "").trim().slice(0, 240);
+      
 
       if (title.length < 2) {
         return fail("Indique un titre de chanson.");
