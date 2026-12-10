@@ -1039,28 +1039,6 @@ const concert = await env.DB.prepare(`
         return fail("Aucun concert actif.", 404);
       }
 
-if (data?.action === "delete") {
-  const title = String(data?.title || "").trim();
-  const artist = String(data?.artist || "").trim();
-
-  if (!title) {
-    return fail("Titre invalide.");
-  }
-
-  await env.DB.prepare(`
-    DELETE FROM suggestions
-    WHERE concert_id = ?
-      AND LOWER(TRIM(title)) = LOWER(?)
-      AND LOWER(TRIM(COALESCE(artist, ''))) = LOWER(?)
-  `).bind(
-    concert.id,
-    title,
-    artist
-  ).run();
-
-  return json({ ok: true });
-}
-
       const allowed = [
         "suggestions_open",
         "voting_open"
@@ -1158,6 +1136,28 @@ const concert = await env.DB.prepare(`
       if (!concert) {
         return fail("Aucun concert actif.", 404);
       }
+
+if (data?.action === "delete") {
+  const title = String(data?.title || "").trim();
+  const artist = String(data?.artist || "").trim();
+
+  if (!title) {
+    return fail("Titre invalide.");
+  }
+
+  await env.DB.prepare(`
+    DELETE FROM suggestions
+    WHERE concert_id = ?
+      AND LOWER(TRIM(title)) = LOWER(?)
+      AND LOWER(TRIM(COALESCE(artist, ''))) = LOWER(?)
+  `).bind(
+    concert.id,
+    title,
+    artist
+  ).run();
+
+  return json({ ok: true });
+}
 
       if (!["approved", "rejected"].includes(status)) {
         return fail("Statut invalide.");
