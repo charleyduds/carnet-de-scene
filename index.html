@@ -470,6 +470,53 @@ function vList(){
   });
 };
 
+draw();
+
+$('#q').oninput=e=>{
+  q=e.target.value;
+  draw();
+};
+
+$('#sets').onclick=()=>{
+  view='sets';
+  render();
+};
+
+$('#add').onclick=()=>{
+  cur={id:Date.now()+'',title:'',artist:'',text:''};
+  view='edit';
+  render();
+};
+
+$('#exp').onclick=()=>{
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob(
+    [JSON.stringify({songs:S.songs,sets:S.sets})],
+    {type:'application/json'}
+  ));
+  a.download='charley-duds-carnet.json';
+  a.click();
+};
+
+$('#imp').onclick=()=>$('#file').click();
+
+$('#file').onchange=async e=>{
+  try{
+    const d=JSON.parse(await e.target.files[0].text());
+    (Array.isArray(d)?d:d.songs).forEach(x=>{
+      if(!S.songs.some(s=>s.id===x.id))S.songs.push(x);
+    });
+    (d.sets||[]).forEach(x=>{
+      if(!S.sets.some(s=>s.id===x.id))S.sets.push(x);
+    });
+    save();
+    render();
+  }catch(err){
+    alert('Fichier illisible : choisis un fichier de sauvegarde .json.');
+  }
+};
+}
+
 let dt='',sel=null;
 function parseL(text){const ls=text.replace(/\r/g,'').split('\n'),out=[];for(let i=0;i<ls.length;i++){const l=ls[i];if(isChordLine(l)){const ch=[];l.replace(/\S+/g,(m,o)=>{ch.push({c:o,n:m});return m});const nx=ls[i+1];if(nx!==undefined&&!isChordLine(nx)){out.push({ch,l:nx});i++}else out.push({ch,l:''})}else out.push({ch:[],l})}return out}
 function serL(B){return B.map(b=>{if(!b.ch.length)return b.l;let s='';[...b.ch].sort((x,y)=>x.c-y.c).forEach(k=>{const c=Math.max(k.c,s?s.length+1:0);s+=' '.repeat(c-s.length)+k.n});return s+'\n'+b.l}).join('\n')}
