@@ -692,74 +692,247 @@ async function updateSuggestion(id, status){
     alert('Erreur : ' + error.message);
   }
 }
+
 function vSet(){
- curSet.ids=curSet.ids.filter(i=>S.songs.some(s=>s.id===i));
- const T=i=>S.songs.find(s=>s.id===i),L=curSet.ids;
- const free=S.songs.filter(s=>!L.includes(s.id)).sort((a,b)=>a.title.localeCompare(b.title,'fr'));
- app.innerHTML=`<header><h1>${esc(curSet.name)}</h1><button id="back">Concerts</button><button class="main" id="run">Lancer</button><button id="stage-start" style="background:#b91c1c;color:white;font-weight:bold">📡 Démarrer le concert public</button><button id="stage-admin">🎤 Espace public</button></header><main>
- ${L.length?L.map((i,n)=>`<div class="song concert-song" data-index="${n}" style="cursor:grab;touch-action:pan-y"><div style="display:flex;align-items:center;gap:10px"><span class="drag-handle" style="font-size:22px;cursor:grab;touch-action:none">☰</span><div><b>${n+1}. ${esc(T(i).title)}</b><span>${esc(T(i).artist||'')}</span></div></div><span class="row" style="margin:0"><button class="pill" data-u="${n}" aria-label="Monter">↑</button><button class="pill" data-d="${n}" aria-label="Descendre">↓</button><button class="pill" data-x="${n}" aria-label="Retirer de la liste">✕</button></span></div>`).join(''):'<div class="empty"><p><b>Cette liste est vide.</b></p><p>Ajoute des chansons ci-dessous.</p></div>'}
- <div class="row">${free.length?`<select id="pick" aria-label="Chanson à ajouter">${free.map(s=>`<option value="${s.id}">${esc(s.title)}</option>`).join('')}</select><button id="addto">Ajouter à la liste</button>`:'<span class="hint">Toutes tes chansons sont déjà dans cette liste.</span>'}</div>
- <div class="row"><button id="ren">Renommer</button><button id="rm">Supprimer ce concert</button></div></main>`;
- const sv=()=>{save();render()};
+  curSet.ids = curSet.ids.filter(i => S.songs.some(s => s.id === i));
 
- $('#back').onclick=()=>{view='sets';render()};
-  $('#stage-admin').onclick = () => {
-  stageAdminReturn = 'set';
-  view = 'stageAdmin';
-  render();
-};
- $('#run').onclick=()=>{if(!L.length){alert('Ajoute au moins une chanson.');return}pos=0;openAt()};
-  $('#stage-start').onclick = async () => {
-  if (!L.length) {
-    alert('Ajoute au moins une chanson.');
-    return;
-  }
+  const T = i => S.songs.find(s => s.id === i);
+  const L = curSet.ids;
+  const free = S.songs
+    .filter(s => !L.includes(s.id))
+    .sort((a,b) => a.title.localeCompare(b.title,'fr'));
 
-  if (!confirm('Démarrer le concert public ? Les spectateurs pourront accéder aux paroles via un QR code pendant 4 heures maximum.')) {
-    return;
-  }
+  app.innerHTML = `<header>
+    <h1>${esc(curSet.name)}</h1>
+    <button id="back">Concerts</button>
+    <button class="main" id="run">Lancer</button>
+    <button id="stage-start" style="background:#b91c1c;color:white;font-weight:bold">📡 Démarrer le concert public</button>
+    <button id="stage-admin">🎤 Espace public</button>
+  </header>
+  <main>
+    ${L.length ? L.map((i,n) => `
+      <div class="song concert-song" data-index="${n}" style="cursor:grab;touch-action:pan-y">
+        <div style="display:flex;align-items:center;gap:10px">
+          <span class="drag-handle" style="font-size:22px;cursor:grab;touch-action:none">☰</span>
+          <div>
+            <b>${n+1}. ${esc(T(i).title)}</b>
+            <span>${esc(T(i).artist || '')}</span>
+          </div>
+        </div>
+        <span class="row" style="margin:0">
+          <button class="pill" data-u="${n}" aria-label="Monter">↑</button>
+          <button class="pill" data-d="${n}" aria-label="Descendre">↓</button>
+          <button class="pill" data-x="${n}" aria-label="Retirer de la liste">✕</button>
+        </span>
+      </div>
+    `).join('') : '<div class="empty"><p><b>Cette liste est vide.</b></p><p>Ajoute des chansons ci-dessous.</p></div>'}
 
-  try {
-    const result = await api('artist/stage/start', {
-      method: 'POST',
-      body: JSON.stringify({
-        name: curSet.name,
-        song_ids: L
-      })
+    <div class="row">
+      ${free.length ? `
+        <select id="pick" aria-label="Chanson à ajouter">
+          ${free.map(s => `<option value="${s.id}">${esc(s.title)}</option>`).join('')}
+        </select>
+        <button id="addto">Ajouter à la liste</button>
+      ` : '<span class="hint">Toutes tes chansons sont déjà dans cette liste.</span>'}
+    </div>
+
+    <div class="row">
+      <button id="ren">Renommer</button>
+      <button id="rm">Supprimer ce concert</button>
+    </div>
+  </main>`;
+
+  const sv = () => {
+    save();
+    render();
+  };
+
+  
+  // Déplacement tactile des chansons
+  let draggedSong = null;
+  let dragPointerId = null;
+
+  const finishDrag = ev => {
+    if (draggedSong === null || ev.pointerId !== dragPointerId) return;
+
+    const target = document.elementFromPoint(
+      ev.clientX,
+      ev.clientY
+    )?.closest('.concert-song');
+
+    if (target) {
+      const to = Number(target.dataset.index);
+
+      if (to !== draggedSong) {
+        const moved = L.splice(draggedSong, 1)[0];
+        L.splice(to, 0, moved);
+        cleanupDrag();
+        sv();
+        return;
+      }
+    }
+
+    cleanupDrag();
+  };
+
+  const cancelDrag = ev => {
+    if (ev.pointerId !== dragPointerId) return;
+    cleanupDrag();
+  };
+
+  const cleanupDrag = () => {
+    document.removeEventListener('pointerup', finishDrag);
+    document.removeEventListener('pointercancel', cancelDrag);
+    draggedSong = null;
+    dragPointerId = null;
+  };
+
+  document.querySelectorAll('.drag-handle').forEach(handle => {
+    handle.addEventListener('pointerdown', ev => {
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+
+      ev.preventDefault();
+
+      draggedSong = Number(
+        handle.closest('.concert-song').dataset.index
+      );
+      dragPointerId = ev.pointerId;
+
+      document.addEventListener('pointerup', finishDrag);
+      document.addEventListener('pointercancel', cancelDrag);
     });
+  });
 
-    stageActive = true;
+
+  $('#back').onclick = () => {
+    view = 'sets';
+    render();
+  };
+
+  $('#stage-admin').onclick = () => {
+    stageAdminReturn = 'set';
+    view = 'stageAdmin';
+    render();
+  };
+
+  $('#run').onclick = () => {
+    if (!L.length) {
+      alert('Ajoute au moins une chanson.');
+      return;
+    }
     pos = 0;
-    const url = location.origin + '/stage.html?token=' + encodeURIComponent(result.token);
-    stagePublicUrl = url;
-    const popup = document.createElement('div');
-popup.style.cssText = 'position:fixed;inset:0;background:#000b;z-index:9999;display:grid;place-items:center;padding:20px';
-popup.innerHTML = '<div style="background:white;color:#111;padding:25px;border-radius:16px;text-align:center;max-width:340px;width:100%"><h2>Concert public démarré !</h2><button id="stage-hide" style="background:#374151;color:white;padding:13px 22px;margin:10px 0 20px">Masquer le QR code</button><p>Fais scanner ce QR code au public</p><div id="stage-qr" style="display:flex;justify-content:center;margin:20px"></div><p style="font-size:12px;overflow-wrap:anywhere">Accès valable 4 heures maximum</p><div style="margin-top:35px;padding-top:20px;border-top:1px solid #ddd"><button id="stage-stop" style="background:#b91c1c;color:white;padding:14px 22px">🔴 Terminer définitivement le concert</button></div></div>';
-document.body.appendChild(popup);
-    document.getElementById('stage-hide').onclick = () => popup.remove();
-new QRCode(document.getElementById('stage-qr'), { text: url, width: 220, height: 220 });
-document.getElementById('stage-stop').onclick = async () => {
-  if (!confirm('Terminer le concert public ? Le QR code ne fonctionnera plus.')) return;
+    openAt();
+  };
 
-  try {
-    await api('artist/stage/stop', { method: 'POST' });
-    stageActive = false;
-    popup.remove();
-    alert('Concert terminé. L’accès du public est fermé.');
-  } catch (error) {
-    alert('Erreur : ' + error.message);
+  $('#stage-start').onclick = async () => {
+    if (!L.length) {
+      alert('Ajoute au moins une chanson.');
+      return;
+    }
+
+    if (!confirm('Démarrer le concert public ? Les spectateurs pourront accéder aux paroles via un QR code pendant 4 heures maximum.')) {
+      return;
+    }
+
+    try {
+      const result = await api('artist/stage/start', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: curSet.name,
+          song_ids: L
+        })
+      });
+
+      stageActive = true;
+      pos = 0;
+
+      const url = location.origin + '/stage.html?token=' + encodeURIComponent(result.token);
+      stagePublicUrl = url;
+
+      const popup = document.createElement('div');
+      popup.style.cssText = 'position:fixed;inset:0;background:#000b;z-index:9999;display:grid;place-items:center;padding:20px';
+
+      popup.innerHTML = '<div style="background:white;color:#111;padding:25px;border-radius:16px;text-align:center;max-width:340px;width:100%"><h2>Concert public démarré !</h2><button id="stage-hide" style="background:#374151;color:white;padding:13px 22px;margin:10px 0 20px">Masquer le QR code</button><p>Fais scanner ce QR code au public</p><div id="stage-qr" style="display:flex;justify-content:center;margin:20px"></div><p style="font-size:12px;overflow-wrap:anywhere">Accès valable 4 heures maximum</p><div style="margin-top:35px;padding-top:20px;border-top:1px solid #ddd"><button id="stage-stop" style="background:#b91c1c;color:white;padding:14px 22px">🔴 Terminer définitivement le concert</button></div></div>';
+
+      document.body.appendChild(popup);
+
+      document.getElementById('stage-hide').onclick = () => popup.remove();
+
+      new QRCode(document.getElementById('stage-qr'), {
+        text: url,
+        width: 220,
+        height: 220
+      });
+
+      document.getElementById('stage-stop').onclick = async () => {
+        if (!confirm('Terminer le concert public ? Le QR code ne fonctionnera plus.')) return;
+
+        try {
+          await api('artist/stage/stop', { method: 'POST' });
+          stageActive = false;
+          stagePublicUrl = '';
+          popup.remove();
+          alert('Concert terminé. L’accès du public est fermé.');
+          render();
+        } catch (error) {
+          alert('Erreur : ' + error.message);
+        }
+      };
+    } catch (error) {
+      alert('Impossible de démarrer le concert : ' + error.message);
+    }
+  };
+
+  document.querySelectorAll('[data-u]').forEach(b => {
+    b.onclick = () => {
+      const n = Number(b.dataset.u);
+      if (n > 0) {
+        [L[n-1], L[n]] = [L[n], L[n-1]];
+        sv();
+      }
+    };
+  });
+
+  document.querySelectorAll('[data-d]').forEach(b => {
+    b.onclick = () => {
+      const n = Number(b.dataset.d);
+      if (n < L.length - 1) {
+        [L[n+1], L[n]] = [L[n], L[n+1]];
+        sv();
+      }
+    };
+  });
+
+  document.querySelectorAll('[data-x]').forEach(b => {
+    b.onclick = () => {
+      L.splice(Number(b.dataset.x), 1);
+      sv();
+    };
+  });
+
+  if ($('#addto')) {
+    $('#addto').onclick = () => {
+      L.push($('#pick').value);
+      sv();
+    };
   }
-};
-  } catch (error) {
-    alert('Impossible de démarrer le concert : ' + error.message);
-  }
-};
- document.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{const n=+b.dataset.u;if(n>0){[L[n-1],L[n]]=[L[n],L[n-1]];sv()}});
- document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{const n=+b.dataset.d;if(n<L.length-1){[L[n+1],L[n]]=[L[n],L[n+1]];sv()}});
- document.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{L.splice(+b.dataset.x,1);sv()});
- if($('#addto'))$('#addto').onclick=()=>{L.push($('#pick').value);sv()};
- $('#ren').onclick=()=>{const n=prompt('Nouveau nom',curSet.name);if(n&&n.trim()){curSet.name=n.trim();sv()}};
- $('#rm').onclick=()=>{if(confirm('Supprimer ce concert ? Les chansons restent dans ton carnet.')){S.sets=S.sets.filter(s=>s!==curSet);save();view='sets';render()}};
+
+  $('#ren').onclick = () => {
+    const n = prompt('Nouveau nom', curSet.name);
+    if (n && n.trim()) {
+      curSet.name = n.trim();
+      sv();
+    }
+  };
+
+  $('#rm').onclick = () => {
+    if (confirm('Supprimer ce concert ? Les chansons restent dans ton carnet.')) {
+      S.sets = S.sets.filter(s => s !== curSet);
+      save();
+      view = 'sets';
+      render();
+    }
+  };
 }
 
 function vEdit(){
