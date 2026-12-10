@@ -6,126 +6,263 @@
   <meta name="theme-color" content="#111827">
   <title>Carnet de scène · Concert</title>
    <style>
-     #current-song {
-  margin-top: 12px;
-  padding: 10px 12px;
-  background: #1f2937;
-  border: 1px solid #4b5563;
-  border-radius: 9px;
-  color: #f9fafb;
-  font-size: 15px;
-  font-weight: 600;
+
+:root {
+  --bg: #0b1020;
+  --surface: #151d32;
+  --surface-light: #202b45;
+  --border: rgba(255,255,255,.09);
+  --text: #f8fafc;
+  --muted: #9ba9c2;
+  --purple: #a78bfa;
+  --pink: #e879f9;
+  --cyan: #67e8f9;
 }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      background: #111827;
-      color: #f9fafb;
-      font-family: system-ui, sans-serif;
-    }
-    header {
-      position: sticky;
-      top: 0;
-      z-index: 2;
-      background: #111827;
-      padding: 18px;
-      border-bottom: 1px solid #374151;
-    }
-    h1 { font-size: 21px; margin: 0 0 5px; }
-    #subtitle { color: #9ca3af; font-size: 13px; }
-    main { padding: 16px; max-width: 760px; margin: auto; }
-    #songs { display: grid; gap: 10px; }
-    .song {
-      padding: 16px;
-      background: #1f2937;
-      border: 1px solid #374151;
-      border-radius: 12px;
-      text-align: left;
-      color: white;
-      font: inherit;
-      cursor: pointer;
-    }
-    .song b { display: block; font-size: 17px; }
-    .song span { color: #9ca3af; font-size: 13px; }
-    #reader { display: none; }
-    #reader h2 { font-size: 22px; }
-#lyrics {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse at 15% 0%, #38245e 0%, transparent 38%),
+    radial-gradient(ellipse at 100% 25%, #123a50 0%, transparent 35%),
+    var(--bg);
+  color: var(--text);
+  font-family: Inter, system-ui, -apple-system, sans-serif;
+}
+
+header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 22px 18px 18px;
+  background: rgba(11,16,32,.88);
+  backdrop-filter: blur(18px);
+  border-bottom: 1px solid var(--border);
+}
+
+header h1 {
   font-size: 19px;
-  line-height: 1.8;
-  height: 65vh;
-  overflow-y: auto;
-  padding: 12px 0 50vh;
-  scroll-behavior: auto;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  margin: 0 0 5px;
 }
-    button {
-      border: 0;
-      border-radius: 9px;
-      padding: 11px 15px;
-      font: inherit;
-      cursor: pointer;
-    }
-    #back { background: #374151; color: white; }
-    #status { color: #9ca3af; font-size: 13px; margin-top: 15px; }
-    .error { color: #fca5a5; }
-     #suggestions {
-  margin-top: 25px;
+
+#subtitle {
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: .5px;
+}
+
+#current-song {
+  margin-top: 16px;
   padding: 16px;
-  background: #1f2937;
-  border: 1px solid #374151;
-  border-radius: 12px;
+  background: linear-gradient(120deg, #33235b, #18394b);
+  border: 1px solid rgba(192,132,252,.25);
+  border-radius: 16px;
+  color: white;
+  font-size: 16px;
+  font-weight: 700;
+  box-shadow: 0 8px 30px rgba(124,58,237,.12);
+}
+
+main {
+  padding: 20px 16px 50px;
+  max-width: 680px;
+  margin: auto;
+}
+
+h2 {
+  font-size: 19px;
+  font-weight: 750;
+  margin: 0 0 16px;
+  letter-spacing: -.3px;
+}
+
+#selection,
+#suggestions,
+#voting {
+  margin-bottom: 18px;
+}
+
+#songs {
+  display: grid;
+  gap: 10px;
+}
+
+.song {
+  display: block;
+  width: 100%;
+  padding: 17px;
+  background: rgba(21,29,50,.92);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  text-align: left;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition: background .2s, transform .2s;
+}
+
+.song:active {
+  transform: scale(.98);
+}
+
+.song b {
+  display: block;
+  font-size: 16px;
+  margin-bottom: 5px;
+}
+
+.song span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+#suggestions,
+#voting {
+  padding: 20px;
+  background: rgba(21,29,50,.94);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.12);
+}
+
+#suggestions h2 {
+  color: var(--purple);
+}
+
+#voting h2 {
+  color: #f0abfc;
 }
 
 #suggestions input,
 #suggestions textarea {
   display: block;
   width: 100%;
-  margin: 10px 0;
-  padding: 12px;
-  border: 1px solid #4b5563;
-  border-radius: 8px;
-  background: #111827;
+  margin: 12px 0;
+  padding: 14px;
+  border: 1px solid #34415d;
+  border-radius: 11px;
+  background: #0e1629;
   color: white;
   font: inherit;
+  font-size: 15px;
+  outline: none;
 }
 
-#suggestions textarea {
-  min-height: 75px;
+#suggestions input:focus,
+#suggestions textarea:focus {
+  border-color: var(--purple);
+  box-shadow: 0 0 0 3px rgba(167,139,250,.12);
+}
+
+#suggestions input::placeholder,
+#suggestions textarea::placeholder {
+  color: #71809d;
 }
 
 #send-suggestion {
-  background: #2563eb;
+  width: 100%;
+  padding: 14px;
+  background: linear-gradient(110deg, #7c3aed, #a855f7);
   color: white;
-  font-weight: bold;
+  font-weight: 750;
+  border-radius: 11px;
+  box-shadow: 0 5px 18px rgba(124,58,237,.25);
 }
 
-#voting {
-  margin-top: 25px;
-  padding: 16px;
-  background: #1f2937;
-  border: 1px solid #374151;
-  border-radius: 12px;
-}
-
-.vote-item {
+#heart-vote {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 12px;
-  margin-top: 10px;
-  padding: 12px;
-  background: #111827;
-  border-radius: 8px;
+  gap: 14px;
+  padding: 14px;
+  background: #0e1629;
+  border: 1px solid var(--border);
+  border-radius: 14px;
 }
 
-.vote-item button {
-  background: #2563eb;
+#send-heart {
+  width: 58px;
+  height: 58px;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #be185d, #e879f9);
   color: white;
-  font-weight: bold;
+  font-size: 27px;
+  box-shadow: 0 5px 18px rgba(219,39,119,.25);
 }
 
-/* Mode lecture : priorité aux paroles */
+#heart-count {
+  font-size: 17px;
+  font-weight: 750;
+}
+
+#suggestion-status,
+#vote-status {
+  color: var(--cyan);
+  font-size: 13px;
+  margin: 12px 0 0;
+}
+
+button {
+  border: 0;
+  border-radius: 11px;
+  padding: 12px 16px;
+  font: inherit;
+  cursor: pointer;
+  transition: filter .2s, transform .2s;
+}
+
+button:active {
+  transform: scale(.97);
+}
+
+#reader {
+  display: none;
+  padding-top: 8px;
+}
+
+#back {
+  background: var(--surface-light);
+  color: white;
+  border: 1px solid var(--border);
+  margin-bottom: 12px;
+}
+
+#reader h2 {
+  font-size: 25px;
+  margin: 15px 0;
+  color: var(--purple);
+}
+
+#lyrics {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 19px;
+  line-height: 1.85;
+  height: 65vh;
+  overflow-y: auto;
+  padding: 12px 0 50vh;
+  scroll-behavior: auto;
+  color: #e2e8f0;
+}
+
+#status {
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+  margin-top: 24px;
+}
+
+.error {
+  color: #fca5a5;
+}
+
+/* Mode lecture */
+
 body.reading #selection,
 body.reading #suggestions,
 body.reading #voting,
@@ -134,7 +271,7 @@ body.reading #status {
 }
 
 body.reading header {
-  padding: 8px 14px;
+  padding: 10px 14px;
 }
 
 body.reading #subtitle,
@@ -143,7 +280,7 @@ body.reading #current-song {
 }
 
 body.reading main {
-  padding: 8px 14px;
+  padding: 8px 16px;
 }
 
 body.reading #reader {
@@ -151,7 +288,7 @@ body.reading #reader {
 }
 
 body.reading #song-title {
-  font-size: 23px;
+  font-size: 24px;
   margin: 12px 0;
 }
 
@@ -162,6 +299,18 @@ body.reading #lyrics {
   padding: 10px 0 30vh;
   overflow-y: auto;
 }
+
+@media (min-width: 600px) {
+  header {
+    padding-left: max(22px, calc((100% - 640px) / 2));
+    padding-right: max(22px, calc((100% - 640px) / 2));
+  }
+
+  main {
+    padding-top: 28px;
+  }
+}
+
   </style>
 </head>
 <body>
