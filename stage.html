@@ -266,8 +266,36 @@ button:active {
 
  
 <main>
+  <section id="voting">
+    <h2>❤️ Cette chanson te plaît ?</h2>
+    <div id="heart-vote">
+      <button id="send-heart" type="button">❤️</button>
+      <span id="heart-count">0 cœurs</span>
+    </div>
+    <p id="vote-status"></p>
+  </section>
 
-  <script>
+  <section id="suggestions">
+    <h2>🎶 Proposer une chanson</h2>
+    <select id="suggestion-song">
+      <option value="">🎡 Choisis une chanson...</option>
+    </select>
+    <button id="send-suggestion">Envoyer ma suggestion</button>
+    <p id="suggestion-status"></p>
+  </section>
+
+  <section id="reader">
+    <h2 id="song-title">Paroles de la chanson</h2>
+    <details id="lyrics-panel">
+      <summary>📖 Afficher les paroles</summary>
+      <div id="lyrics"></div>
+    </details>
+  </section>
+
+  <p id="status">Connexion au concert...</p>
+</main>
+
+<script>
     const params = new URLSearchParams(location.search);
     const token = params.get('token');
 
