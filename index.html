@@ -602,6 +602,24 @@ async function vStageAdmin(){
   try {
     const data = await api('artist/dashboard');
 
+const groupedSuggestions = Object.values(
+  data.suggestions.reduce((groups, suggestion) => {
+    const title = (suggestion.title || '').trim();
+    const artist = (suggestion.artist || '').trim();
+    const key = title.toLocaleLowerCase('fr') + '|' + artist.toLocaleLowerCase('fr');
+
+    if (!groups[key]) {
+      groups[key] = {
+        ...suggestion,
+        count: 0
+      };
+    }
+
+    groups[key].count++;
+    return groups;
+  }, {})
+);
+
     if (!data.concert) {
       status.textContent = 'Aucun concert public actif.';
       return;
