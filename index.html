@@ -701,14 +701,37 @@ function vSet(){
  <div class="row">${free.length?`<select id="pick" aria-label="Chanson à ajouter">${free.map(s=>`<option value="${s.id}">${esc(s.title)}</option>`).join('')}</select><button id="addto">Ajouter à la liste</button>`:'<span class="hint">Toutes tes chansons sont déjà dans cette liste.</span>'}</div>
  <div class="row"><button id="ren">Renommer</button><button id="rm">Supprimer ce concert</button></div></main>`;
  const sv=()=>{save();render()};
-  let dragFrom = null;
+let dragFrom = null;
 
 document.querySelectorAll('.drag-handle').forEach(handle => {
   handle.addEventListener('pointerdown', ev => {
     ev.preventDefault();
     dragFrom = Number(handle.closest('.concert-song').dataset.index);
-    handle.setPointerCapture(ev.pointerId);
   });
+
+  handle.addEventListener('pointerup', ev => {
+    if (dragFrom === null) return;
+
+    const target = document.elementFromPoint(ev.clientX, ev.clientY)
+      ?.closest('.concert-song');
+
+    if (target) {
+      const to = Number(target.dataset.index);
+
+      if (to !== dragFrom) {
+        const moved = L.splice(dragFrom, 1)[0];
+        L.splice(to, 0, moved);
+        sv();
+      }
+    }
+
+    dragFrom = null;
+  });
+
+  handle.addEventListener('pointercancel', () => {
+    dragFrom = null;
+  });
+});
 
   handle.addEventListener('pointerup', ev => {
     if (dragFrom === null) return;
