@@ -82,45 +82,6 @@ h2 {
   letter-spacing: -.3px;
 }
 
-#selection,
-#suggestions,
-#voting {
-  margin-bottom: 18px;
-}
-
-#songs {
-  display: grid;
-  gap: 10px;
-}
-
-.song {
-  display: block;
-  width: 100%;
-  padding: 17px;
-  background: rgba(21,29,50,.92);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  text-align: left;
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-  transition: background .2s, transform .2s;
-}
-
-.song:active {
-  transform: scale(.98);
-}
-
-.song b {
-  display: block;
-  font-size: 16px;
-  margin-bottom: 5px;
-}
-
-.song span {
-  color: var(--muted);
-  font-size: 13px;
-}
 
 #suggestions,
 #voting {
@@ -221,21 +182,32 @@ button:active {
 }
 
 #reader {
-  display: none;
-  padding-top: 8px;
+  display: block;
+  margin-bottom: 18px;
+  padding: 20px;
+  background: rgba(21,29,50,.94);
+  border: 1px solid var(--border);
+  border-radius: 18px;
 }
 
-#back {
-  background: var(--surface-light);
-  color: white;
-  border: 1px solid var(--border);
-  margin-bottom: 12px;
-}
 
 #reader h2 {
   font-size: 25px;
   margin: 15px 0;
   color: var(--purple);
+}
+     #lyrics-panel {
+  background: #0e1629;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+#lyrics-panel summary {
+  padding: 14px;
+  color: var(--cyan);
+  font-weight: 700;
+  cursor: pointer;
 }
 
 #lyrics {
@@ -243,12 +215,11 @@ button:active {
   overflow-wrap: anywhere;
   font-size: 19px;
   line-height: 1.85;
-  height: 65vh;
+  max-height: 65vh;
   overflow-y: auto;
-  padding: 12px 0 50vh;
-  scroll-behavior: auto;
-  color: #e2e8f0;
+  padding: 12px 16px 30px;
 }
+
 
 #status {
   color: var(--muted);
@@ -261,44 +232,6 @@ button:active {
   color: #fca5a5;
 }
 
-/* Mode lecture */
-
-body.reading #selection,
-body.reading #suggestions,
-body.reading #voting,
-body.reading #status {
-  display: none;
-}
-
-body.reading header {
-  padding: 10px 14px;
-}
-
-body.reading #subtitle,
-body.reading #current-song {
-  display: none;
-}
-
-body.reading main {
-  padding: 8px 16px;
-}
-
-body.reading #reader {
-  display: block;
-}
-
-body.reading #song-title {
-  font-size: 24px;
-  margin: 12px 0;
-}
-
-body.reading #lyrics {
-  font-size: 23px;
-  line-height: 1.9;
-  height: calc(100dvh - 150px);
-  padding: 10px 0 30vh;
-  overflow-y: auto;
-}
 
 @media (min-width: 600px) {
   header {
@@ -320,34 +253,35 @@ body.reading #lyrics {
     <div id="current-song">🎵 En attente de la première chanson</div>
   </header>
 
-  <main>
-    <section id="selection">
-      <h2>Choisis une chanson</h2>
-      <div id="songs"></div>
-    </section>
-    <section id="suggestions">
-  <h2>🎶 Proposer une chanson</h2>
-  <input id="suggestion-title" type="text" placeholder="Titre de la chanson">
+ 
+<main>
+  <section id="voting">
+    <h2>❤️ Cette chanson te plaît ?</h2>
+    <div id="heart-vote">
+      <button id="send-heart" type="button">❤️</button>
+      <span id="heart-count">0 cœurs</span>
+    </div>
+    <p id="vote-status"></p>
+  </section>
+
+  <section id="suggestions">
+    <h2>🎶 Proposer une chanson</h2>
+    <input id="suggestion-title" type="text" placeholder="Titre de la chanson">
     <button id="send-suggestion">Envoyer ma suggestion</button>
-  <p id="suggestion-status"></p>
-</section>
-    <section id="voting">
-  <h2>❤️ Cette chanson te plaît ?</h2>
-  <div id="heart-vote">
-    <button id="send-heart" type="button">❤️</button>
-    <span id="heart-count">0 cœurs</span>
-  </div>
-  <p id="vote-status"></p>
-</section>
+    <p id="suggestion-status"></p>
+  </section>
 
-    <section id="reader">
-      <button id="back">← Toutes les chansons</button>
-      <h2 id="song-title"></h2>
+  <section id="reader">
+    <h2 id="song-title">Paroles de la chanson</h2>
+    <details id="lyrics-panel">
+      <summary>📖 Afficher les paroles</summary>
       <div id="lyrics"></div>
-    </section>
+    </details>
+  </section>
 
-    <p id="status">Connexion au concert...</p>
-  </main>
+  <p id="status">Connexion au concert...</p>
+</main>
+
 
   <script>
     const params = new URLSearchParams(location.search);
@@ -364,67 +298,8 @@ let heartCount = 0;
 $('send-heart').onclick = () => {
   sendHeart();
 };
-    async function loadConcert() {
-      if (!token) throw new Error('Lien de concert invalide.');
-
-      const response = await fetch(
-        '/api/public/stage?token=' + encodeURIComponent(token),
-        { cache: 'no-store' }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Ce concert n’est plus accessible.');
-      }
-
-      songs = data.songs || [];
-      $('concert-name').textContent = data.concert.name;
-    renderSongs();
-liveSongId = data.session.current_song_id;
-            console.log('Chanson reçue du serveur :', liveSongId);
-
-const liveSong = songs.find(song => song.id === liveSongId);
-heartCount = Number(liveSong?.heart_count || 0);
-
-$('heart-count').textContent =
-  heartCount + (heartCount > 1 ? ' cœurs' : ' cœur');
-      const currentSong = songs.find(
-  song => song.id === data.session.current_song_id
-);
-
-$('current-song').textContent = currentSong
-  ? '🎵 En cours : ' + currentSong.title
-  : '🎵 En attente de la première chanson';
-
-      $('status').textContent = liveSongId
-  ? 'ID reçu : ' + liveSongId + ' | Chanson : ' + (currentSong ? currentSong.title : 'introuvable dans la liste')
-  : 'Le serveur ne transmet aucun ID de chanson.';
-      $('status').classList.remove('error');
-        }
-function escapeHtml(value) {
-  return String(value ?? '').replace(/[&<>"']/g, char => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;'
-  })[char]);
-}
-    function renderSongs() {
-      $('songs').innerHTML = songs.map(song => `
-        <button class="song" data-id="${escapeHtml(song.id)}">
-          <b>${escapeHtml(song.title)}</b>
-          <span>${escapeHtml(song.artist || '')}</span>
-        </button>
-      `).join('');
-
-      document.querySelectorAll('.song').forEach(button => {
-        button.onclick = () => openSong(button.dataset.id);
-      });
-    }
-
-   async function sendHeart() {
+    
+async function sendHeart() {
   const status = $('vote-status');
 
   if (!liveSongId) {
@@ -457,20 +332,50 @@ function escapeHtml(value) {
     status.textContent = error.message;
   }
 }
-   function openSong(id) {
-  const song = songs.find(item => item.id === id);
-  if (!song) return;
 
-  currentSongId = id;
-  document.body.classList.add('reading');
 
-  $('selection').style.display = 'none';
-  $('reader').style.display = 'block';
-  $('song-title').textContent = song.title;
-  $('lyrics').textContent = song.body || '';
+async function loadConcert() {
+  if (!token) throw new Error('Lien de concert invalide.');
 
-  window.scrollTo(0, 0);
+  const response = await fetch(
+    '/api/public/stage?token=' + encodeURIComponent(token),
+    { cache: 'no-store' }
+  );
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.error || 'Ce concert n’est plus accessible.');
+  }
+
+  songs = data.songs || [];
+  $('concert-name').textContent = data.concert.name;
+
+  liveSongId = data.session.current_song_id;
+
+  const liveSong = songs.find(song => song.id === liveSongId);
+
+  $('current-song').textContent = liveSong
+    ? '🎵 En cours : ' + liveSong.title
+    : '🎵 En attente de la première chanson';
+
+  $('song-title').textContent = liveSong
+    ? liveSong.title
+    : 'En attente de la première chanson';
+
+  $('lyrics').textContent = liveSong
+    ? (liveSong.body || 'Les paroles ne sont pas disponibles.')
+    : 'Les paroles apparaîtront ici dès le début du concert.';
+
+  heartCount = Number(liveSong?.heart_count || 0);
+
+  $('heart-count').textContent =
+    heartCount + (heartCount > 1 ? ' cœurs' : ' cœur');
+
+  $('status').textContent = 'Concert connecté';
+  $('status').classList.remove('error');
 }
+
 $('send-suggestion').onclick = async () => {
  const title = $('suggestion-title').value.trim();
   const status = $('suggestion-status');
@@ -499,14 +404,7 @@ $('send-suggestion').onclick = async () => {
     status.textContent = error.message;
   }
 };
-    $('back').onclick = () => {
-      document.body.classList.remove('reading');
-      currentSongId = null;
-      $('reader').style.display = 'none';
-      $('selection').style.display = 'block';
-      window.scrollTo(0, 0);
-    };
-
+  
     async function refresh() {
       try {
         await loadConcert();
