@@ -673,8 +673,9 @@ ${data.songs.length ? data.songs.map(song => `
     <b>${esc(song.title)}</b>
     <span>${esc(song.artist || '')}</span>
   </div>
+    </div>
 `).join('') : '<p>Aucune chanson.</p>'}
-
+`;
 
     $('#toggle-suggestions').onclick = async () => {
       await api('artist/control', {
