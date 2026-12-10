@@ -628,43 +628,53 @@ const groupedSuggestions = Object.values(
     status.textContent = data.concert.name;
 
     content.innerHTML = `
-      <h2>Participation du public</h2>
-      <div class="row">
-        <button id="toggle-suggestions">
-          ${data.concert.suggestions_open ? 'Fermer les suggestions' : 'Ouvrir les suggestions'}
-        </button>
-        <button id="toggle-voting">
-          ${data.concert.voting_open ? 'Fermer les votes' : 'Ouvrir les votes'}
-        </button>
-      </div>
+      
+<h2>🎶 Suggestions du public</h2>
+${groupedSuggestions.length ? groupedSuggestions.map(suggestion => `
+  <div class="song">
+    <div>
+      <b>${esc(suggestion.title)}</b>
+      <span>${esc(suggestion.artist || '')}</span>
+    </div>
+    <div class="row">
+      <b>${suggestion.count} demande${suggestion.count > 1 ? 's' : ''}</b>
+      <button
+        data-delete-suggestion="${esc(suggestion.id)}"
+        type="button"
+        title="Supprimer toutes les demandes de cette chanson"
+      >🗑️</button>
+    </div>
+  </div>
+`).join('') : '<p>Aucune suggestion pour le moment.</p>'}
 
-      <h2>Votes par chanson</h2>
-      ${data.songs.length ? data.songs.map(song => `
-        <div class="song">
-          <div>
-            <b>${esc(song.title)}</b>
-            <span>${esc(song.artist || '')}</span>
-          </div>
-          <b>${song.votes} vote${Number(song.votes) > 1 ? 's' : ''}</b>
-        </div>
-      `).join('') : '<p>Aucune chanson.</p>'}
+<h2>❤️ Participation du public</h2>
+<div class="row">
+  <button id="toggle-suggestions">
+    ${data.concert.suggestions_open ? 'Fermer les suggestions' : 'Ouvrir les suggestions'}
+  </button>
+  <button id="toggle-voting">
+    ${data.concert.voting_open ? 'Fermer les votes' : 'Ouvrir les votes'}
+  </button>
+</div>
 
-      <h2>Suggestions du public</h2>
-      ${data.suggestions.length ? data.suggestions.map(suggestion => `
-        <div class="song">
-          <div>
-            <b>${esc(suggestion.title)}</b>
-            <span>${esc(suggestion.artist || '')}</span>
-            ${suggestion.note ? `<p>${esc(suggestion.note)}</p>` : ''}
-            <small>${esc(suggestion.status || 'En attente')}</small>
-          </div>
-          <div class="row">
-            <button data-approve="${esc(suggestion.id)}">Accepter</button>
-            <button data-reject="${esc(suggestion.id)}">Refuser</button>
-          </div>
-        </div>
-      `).join('') : '<p>Aucune suggestion pour le moment.</p>'}
-    `;
+<h2>❤️ Votes par chanson</h2>
+${data.songs.length ? [...data.songs]
+  .sort((a, b) => Number(b.votes) - Number(a.votes))
+  .map(song => `
+    <div class="song">
+      <div><b>${esc(song.title)}</b></div>
+      <b>${song.votes} ❤️</b>
+    </div>
+  `).join('') : '<p>Aucune chanson.</p>'}
+
+<h2>🎵 Liste des chansons du concert</h2>
+${data.songs.length ? data.songs.map(song => `
+  <div class="song">
+    <b>${esc(song.title)}</b>
+    <span>${esc(song.artist || '')}</span>
+  </div>
+`).join('') : '<p>Aucune chanson.</p>'}
+
 
     $('#toggle-suggestions').onclick = async () => {
       await api('artist/control', {
@@ -686,13 +696,42 @@ const groupedSuggestions = Object.values(
       vStageAdmin();
     };
 
-    content.querySelectorAll('[data-approve]').forEach(button => {
-      button.onclick = () => updateSuggestion(button.dataset.approve, 'approved');
-    });
+    
+content.querySelectorAll('[data-delete-suggestion]').forEach(button => {
+  button.onclick = async () => {
+    const suggestion = groupedSuggestions.find(
+      item => String(item.id) === button.dataset.deleteSuggestion
+    );
 
-    content.querySelectorAll('[data-reject]').forEach(button => {
-      button.onclick = () => updateSuggestion(button.dataset.reject, 'rejected');
-    });
+    if (!suggestion) return;
+
+    const confirmed = confirm(
+      'Supprimer définitivement les ' +
+      suggestion.count +
+      ' demande(s) pour « ' +
+      suggestion.title +
+      ' » ?'
+    );
+
+    if (!confirmed) return;
+
+    try {
+      await api('artist/suggestion', {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'delete',
+          title: suggestion.title,
+          artist: suggestion.artist || ''
+        })
+      });
+
+      vStageAdmin();
+    } catch (error) {
+      alert('Erreur : ' + error.message);
+    }
+  };
+});
+
 
   } catch (error) {
     status.textContent = 'Erreur : ' + error.message;
