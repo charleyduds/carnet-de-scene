@@ -434,11 +434,8 @@ function vList(){
   const cats=[...new Set(S.songs.map(s=>s.cat).filter(Boolean))].sort();
   if(filt&&!cats.includes(filt))filt='';
   $('#chips').innerHTML=cats.length?['',...cats].map(c=>`<button class="chip ${filt===c?'on':''}" data-c="${esc(c)}">${c?esc(c):'Tout'}</button>`).join(''):'';
-  document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{filt=b.dataset.c;draw()});
-  const k=q.toLowerCase();
-  const items=S.songs.filter(s=>(!filt||s.cat===filt)&&(s.title+' '+(s.artist||'')).toLowerCase().includes(k)).sort((a,b)=>a.title.localeCompare(b.title,'fr'));
-  $('#items').innerHTML=items.length?items.map(s=>`<div class="song" data-id="${s.id}" tabindex="0" role="button"><div><b>${esc(s.title)}</b><span>${esc([s.artist,s.cat].filter(Boolean).join(' – '))}</span></div><span>${s.speed?'Vitesse '+s.speed:'Jouer'}</span></div>`).join(''):`<div class="empty"><p><b>${S.songs.length?'Aucune chanson trouvée.':'Ton carnet est vide.'}</b></p><p>${S.songs.length?'Essaie un autre mot ou une autre catégorie.':'Ajoute ta première chanson en collant le texte d’une partition (paroles avec accords).'}</p></div>`;
-  document.querySelectorAll('.song').forEach(e=>{const go=()=>{curSet=null;cur=S.songs.find(s=>s.id===e.dataset.id);speed=cur.speed||0;view='play';render()};e.onclick=go;e.onkeydown=ev=>{if(ev.key==='Enter')go()}});
+ 
+   document.querySelectorAll('.song').forEach(e=>{const go=()=>{curSet=null;cur=S.songs.find(s=>s.id===e.dataset.id);speed=cur.speed||0;view='play';render()};e.onclick=go;e.onkeydown=ev=>{if(ev.key==='Enter')go()}});
  };
  draw();$('#q').oninput=e=>{q=e.target.value;draw()};
  $('#sets').onclick=()=>{view='sets';render()};$('#add').onclick=()=>{cur={id:Date.now()+'',title:'',artist:'',text:''};view='edit';render()};
@@ -489,10 +486,25 @@ function openAt(){
   }
 }
 function vSets(){
- app.innerHTML=`<header><h1>Mes concerts</h1><button id="back">Carnet</button><button class="main" id="new">Nouveau concert</button></header><main>${S.sets.length?S.sets.map(s=>`<div class="song" data-id="${s.id}" tabindex="0" role="button"><div><b>${esc(s.name)}</b><span>${s.ids.length} chanson${s.ids.length>1?'s':''}</span></div><span>Ouvrir</span></div>`).join(''):'<div class="empty"><p><b>Aucun concert pour l’instant.</b></p><p>Crée une liste de morceaux dans l’ordre où tu les joueras.</p></div>'}</main>`;
+ app.innerHTML=`<header><h1>Mes concerts</h1><button id="back">Carnet</button><button class="main" id="new">Nouveau concert</button></header><main>${S.sets.length?S.sets.map(s=>`<div class="song" data-id="${s.id}" tabindex="0" role="button"><div><b>${esc(s.name)}</b><span>${s.ids.length} chanson${s.ids.length>1?'s':''}</span></div><span>Ouvrir</span><button class="delete-set" data-id="${s.id}" type="button">🗑 Supprimer</button></div>`).join(''):'<div class="empty"><p><b>Aucun concert pour l’instant.</b></p><p>Crée une liste de morceaux dans l’ordre où tu les joueras.</p></div>'}</main>`;
  $('#back').onclick=()=>{view='list';render()};
  $('#new').onclick=()=>{const n=prompt('Nom du concert (ex. Terrasse du 14 juillet)');if(!n||!n.trim())return;curSet={id:Date.now()+'',name:n.trim(),ids:[]};S.sets.push(curSet);save();view='set';render()};
- document.querySelectorAll('.song').forEach(e=>{const go=()=>{curSet=S.sets.find(s=>s.id===e.dataset.id);view='set';render()};e.onclick=go;e.onkeydown=ev=>{if(ev.key==='Enter')go()}});
+  document.querySelectorAll('.delete-set').forEach(button => {
+  button.onclick = ev => {
+   ev.stopPropagation();
+   const id = button.dataset.id;
+   const concert = S.sets.find(s => s.id === id);
+
+   if (!concert || !confirm('Supprimer le concert "' + concert.name + '" ?')) return;
+
+   S.sets = S.sets.filter(s => s.id !== id);
+   if (curSet && curSet.id === id) curSet = null;
+
+   save();
+   render();
+  };
+ });
+  document.querySelectorAll('.song').forEach(e=>{const go=()=>{curSet=S.sets.find(s=>s.id===e.dataset.id);view='set';render()};e.onclick=go;e.onkeydown=ev=>{if(ev.key==='Enter')go()}});
 }
 async function vStageAdmin(){
   app.innerHTML = `
