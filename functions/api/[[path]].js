@@ -385,7 +385,25 @@ const concert = session
         return fail("Les suggestions sont fermées.", 403);
       }
 
-      const title = String(data?.title || "").trim().slice(0, 100);
+      const songId = String(data?.song_id || "");
+
+const selectedSong = songId
+  ? await env.DB.prepare(`
+      SELECT s.id, s.title, s.artist
+      FROM concert_songs cs
+      JOIN songs s ON s.id = cs.song_id
+      WHERE cs.concert_id = ?
+        AND cs.song_id = ?
+    `).bind(concert.id, songId).first()
+  : null;
+
+if (!selectedSong) {
+  return fail("Choisis une chanson dans la liste du concert.");
+}
+
+const title = selectedSong.title;
+const artist = selectedSong.artist || "";
+const note = "";
       const artist = String(data?.artist || "").trim().slice(0, 100);
       const note = String(data?.note || "").trim().slice(0, 240);
 
