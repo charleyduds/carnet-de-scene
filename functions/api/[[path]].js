@@ -918,6 +918,30 @@ const concert = session
           ));
         });
       }
+      // Supprimer du cloud les concerts absents de la liste reçue.
+      const keepIds = data.sets.map(set => String(set.id));
+
+      if (keepIds.length) {
+        const placeholders = keepIds.map(() => '?').join(', ');
+
+        statements.push(env.DB.prepare(`
+          DELETE FROM set_songs
+          WHERE set_id NOT IN (${placeholders})
+        `).bind(...keepIds));
+
+        statements.push(env.DB.prepare(`
+          DELETE FROM sets
+          WHERE id NOT IN (${placeholders})
+        `).bind(...keepIds));
+      } else {
+        statements.push(env.DB.prepare(`
+          DELETE FROM set_songs
+        `));
+
+        statements.push(env.DB.prepare(`
+          DELETE FROM sets
+        `));
+      }
 
       if (statements.length > 1000) {
         return fail("Import trop volumineux. Fractionne les listes.");
