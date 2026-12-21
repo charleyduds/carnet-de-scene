@@ -500,21 +500,38 @@ $('#exp').onclick=()=>{
 
 $('#imp').onclick=()=>$('#file').click();
 
+
 $('#file').onchange=async e=>{
   try{
     const d=JSON.parse(await e.target.files[0].text());
+
     (Array.isArray(d)?d:d.songs).forEach(x=>{
-      if(!S.songs.some(s=>s.id===x.id))S.songs.push(x);
+      const index=S.songs.findIndex(s=>s.id===x.id);
+
+      if(index===-1){
+        S.songs.push(x);
+      }else{
+        S.songs[index]={...S.songs[index],...x};
+      }
     });
+
     (d.sets||[]).forEach(x=>{
-      if(!S.sets.some(s=>s.id===x.id))S.sets.push(x);
+      const index=S.sets.findIndex(s=>s.id===x.id);
+
+      if(index===-1){
+        S.sets.push(x);
+      }else{
+        S.sets[index]={...S.sets[index],...x};
+      }
     });
+
     save();
     render();
   }catch(err){
     alert('Fichier illisible : choisis un fichier de sauvegarde .json.');
   }
 };
+
 }
 
 let dt='',sel=null;
