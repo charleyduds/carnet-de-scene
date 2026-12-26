@@ -174,8 +174,7 @@ async function getActiveStageSession(db, token) {
     JOIN concerts c ON c.id = ss.concert_id
     WHERE ss.token_hash = ?
       AND ss.ended_at IS NULL
-      AND ss.expires_at > ?
-    LIMIT 1
+        LIMIT 1
   `).bind(tokenHash, now).first();
 
   return session;
@@ -317,7 +316,6 @@ const concert = await env.DB.prepare(`
   FROM stage_sessions ss
   JOIN concerts c ON c.id = ss.concert_id
   WHERE ss.ended_at IS NULL
-    AND ss.expires_at > ?
   ORDER BY ss.started_at DESC
   LIMIT 1
 `).bind(now).first();
@@ -638,7 +636,7 @@ const note = "";
       const token = newStageToken();
       const tokenHash = await hashStageToken(token);
       const now = Math.floor(Date.now() / 1000);
-      const expiresAt = now + STAGE_TTL_SECONDS;
+      const expiresAt = 253402300799;
 
       const statements = [
         env.DB.prepare(`
@@ -696,18 +694,16 @@ const note = "";
     if (path === "artist/stage/stop" && method === "POST") {
       const now = Math.floor(Date.now() / 1000);
 
-      const activeSession = await env.DB.prepare(`
-        SELECT id, concert_id
-        FROM stage_sessions
-        WHERE ended_at IS NULL
-          AND expires_at > ?
-        ORDER BY started_at DESC
-        LIMIT 1
-      `).bind(now).first();
-
+    const activeSession = await env.DB.prepare(`
+  SELECT id, concert_id
+  FROM stage_sessions
+  WHERE ended_at IS NULL
+  ORDER BY started_at DESC
+  LIMIT 1
+`).first();
       if (!activeSession) {
-        return json({ ok: true, ended: 0 });
-      }
+  return json({ ok: true, ended: 0 });
+}
 
       await env.DB.batch([
         env.DB.prepare(`
@@ -734,10 +730,9 @@ const note = "";
         SELECT id, concert_id
         FROM stage_sessions
         WHERE ended_at IS NULL
-          AND expires_at > ?
         ORDER BY started_at DESC
         LIMIT 1
-      `).bind(now).first();
+    `).first();
 
       if (!activeSession) {
         return fail("Aucun concert public actif.", 404);
@@ -1029,10 +1024,9 @@ const concert = await env.DB.prepare(`
   FROM stage_sessions ss
   JOIN concerts c ON c.id = ss.concert_id
   WHERE ss.ended_at IS NULL
-    AND ss.expires_at > ?
   ORDER BY ss.started_at DESC
   LIMIT 1
-`).bind(now).first();
+`).first();
 
       if (!concert) {
         return fail("Aucun concert actif.", 404);
@@ -1127,10 +1121,9 @@ const concert = await env.DB.prepare(`
   FROM stage_sessions ss
   JOIN concerts c ON c.id = ss.concert_id
   WHERE ss.ended_at IS NULL
-    AND ss.expires_at > ?
   ORDER BY ss.started_at DESC
   LIMIT 1
-`).bind(now).first();
+`).first();
 
       if (!concert) {
         return fail("Aucun concert actif.", 404);
