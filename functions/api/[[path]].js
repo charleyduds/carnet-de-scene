@@ -136,7 +136,6 @@ async function activeConcert(db) {
   `).first();
 }
 // Sessions publiques du mode scène
-const STAGE_TTL_SECONDS = 4 * 60 * 60;
 
 function newStageToken() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
