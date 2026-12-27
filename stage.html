@@ -284,13 +284,13 @@ button:active {
   <section id="reader">
     <h2 id="song-title">Paroles de la chanson</h2>
     <details id="lyrics-panel">
-      <summary>📖 Afficher les paroles</summary>
+     <summary>📖 Afficher les paroles de la chanson</summary>
       <div id="lyrics"></div>
     </details>
   </section>
 
   <section id="voting">
-    <h2>❤️ Cette chanson te plaît ?</h2>
+    <h2>❤️ Cette chanson vous plaît ?</h2>
     <div id="heart-vote">
       <button id="send-heart" type="button">❤️</button>
       <span id="heart-count">0 cœurs</span>
@@ -301,9 +301,9 @@ button:active {
   <section id="suggestions">
     <h2>🎶 Proposer une chanson</h2>
     <select id="suggestion-song">
-      <option value="">🎡 Choisis une chanson...</option>
+     <option value="">🎵 Choisissez une chanson...</option>
     </select>
-    <button id="send-suggestion">Envoyer ma suggestion</button>
+    <button id="send-suggestion">Envoyer ma proposition</button>
     <p id="suggestion-status"></p>
   </section>
 
@@ -355,7 +355,7 @@ async function sendHeart() {
     $('heart-count').textContent =
       heartCount + (heartCount > 1 ? ' cœurs' : ' cœur');
 
-    status.textContent = 'Merci pour ton cœur ! ❤️';
+   status.textContent = 'Merci pour votre cœur ! ❤️';
   } catch (error) {
     status.textContent = error.message;
   }
@@ -381,7 +381,7 @@ const select = $('suggestion-song');
 
 if (select.options.length !== songs.length + 1) {
   select.innerHTML =
-    '<option value="">🎡 Choisis une chanson...</option>';
+    '<option value="">🎵 Choisissez une chanson...</option>';
 
   songs.forEach(song => {
     const option = document.createElement('option');
@@ -422,7 +422,7 @@ $('send-suggestion').onclick = async () => {
   const status = $('suggestion-status');
 
   if (!songId) {
-  status.textContent = 'Choisis une chanson dans la liste.';
+ status.textContent = 'Veuillez choisir une chanson dans la liste.';
   return;
 }
 
@@ -439,7 +439,7 @@ $('send-suggestion').onclick = async () => {
       throw new Error(data.error || 'Impossible d’envoyer la suggestion.');
     }
 
-    status.textContent = 'Suggestion envoyée ! Merci 🎶';
+   status.textContent = 'Votre proposition a bien été envoyée. Merci ! 🎶';
     $('suggestion-song').value = '';
       } catch (error) {
     status.textContent = error.message;
