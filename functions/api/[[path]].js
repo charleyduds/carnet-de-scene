@@ -157,7 +157,6 @@ async function getActiveStageSession(db, token) {
   if (!token) return null;
 
   const tokenHash = await hashStageToken(token);
-  const now = Math.floor(Date.now() / 1000);
 
   const session = await db.prepare(`
     SELECT
@@ -310,7 +309,6 @@ try {
     // =================================
 
     if (path === "public/concert" && method === "GET") {
-      const now = Math.floor(Date.now() / 1000);
 const concert = await env.DB.prepare(`
   SELECT c.*
   FROM stage_sessions ss
@@ -606,6 +604,7 @@ const note = "";
     }
       // Démarrer une session publique
     if (path === "artist/stage/start" && method === "POST") {
+      const now = Math.floor(Date.now() / 1000);
       const data = await readBody(request);
       const name = String(data?.name || "").trim().slice(0, 120);
 
@@ -634,7 +633,7 @@ const note = "";
       const concertId = newId();
       const sessionId = newId();
       const token = newStageToken();
-      const tokenHash = await hashStageToken(token)
+      const tokenHash = await hashStageToken(token);
       const expiresAt = 253402300799;
 
       const statements = [
@@ -691,7 +690,7 @@ const note = "";
     }
   // Terminer une session publique
     if (path === "artist/stage/stop" && method === "POST"){
-
+    const now = Math.floor(Date.now() / 1000);
     const activeSession = await env.DB.prepare(`
   SELECT id, concert_id
   FROM stage_sessions
