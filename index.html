@@ -905,7 +905,7 @@ function vSet(){
       return;
     }
 
-    if (!confirm('Démarrer le concert public ? Les spectateurs pourront accéder aux paroles via un QR code pendant 4 heures maximum.')) {
+   if (!confirm('Démarrer le concert public ? Les spectateurs pourront accéder aux paroles jusqu’à la fin du concert.')) {
       return;
     }
 
@@ -1041,7 +1041,7 @@ function vPlay(){
  function showStageQr(){
   const popup = document.createElement('div');
   popup.style.cssText = 'position:fixed;inset:0;background:#000b;z-index:9999;display:grid;place-items:center;padding:20px';
-  popup.innerHTML = '<div style="background:white;color:#111;padding:25px;border-radius:16px;text-align:center;max-width:340px;width:100%"><h2>Concert public</h2><button id="stage-hide" style="background:#374151;color:white;padding:13px 22px;margin:10px 0 20px">Masquer le QR code</button><p>Fais scanner ce QR code au public</p><div id="stage-qr" style="display:flex;justify-content:center;margin:20px"></div><p>Accès valable 4 heures maximum</p></div>';
+  popup.innerHTML = '<div style="background:white;color:#111;padding:25px;border-radius:16px;text-align:center;max-width:340px;width:100%"><h2>Concert public</h2><button id="stage-hide" style="background:#374151;color:white;padding:13px 22px;margin:10px 0 20px">Masquer le QR code</button><p>Fais scanner ce QR code au public</p><div id="stage-qr" style="display:flex;justify-content:center;margin:20px"></div><p>Accès valable jusqu’à la fin du concert</p></div>';
   document.body.appendChild(popup);
   popup.querySelector('#stage-hide').onclick = () => popup.remove();
   new QRCode(popup.querySelector('#stage-qr'), {
