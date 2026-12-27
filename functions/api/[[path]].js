@@ -153,6 +153,54 @@ async function hashStageToken(token) {
     .join("");
 }
 
+
+async function getStageEncryptionKey(env) {
+  const secret = new TextEncoder().encode(env.SESSION_SECRET);
+  const keyMaterial = await crypto.subtle.digest("SHA-256", secret);
+
+  return crypto.subtle.importKey(
+    "raw",
+    keyMaterial,
+    { name: "AES-GCM" },
+    false,
+    ["encrypt", "decrypt"]
+  );
+}
+
+async function encryptStageToken(token, env) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+
+  const encrypted = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv },
+    await getStageEncryptionKey(env),
+    new TextEncoder().encode(token)
+  );
+
+  const combined = new Uint8Array(iv.length + encrypted.byteLength);
+  combined.set(iv);
+  combined.set(new Uint8Array(encrypted), iv.length);
+
+  return toBase64Url(combined);
+}
+
+async function decryptStageToken(value, env) {
+  try {
+    const combined = fromBase64Url(value);
+    const iv = combined.slice(0, 12);
+    const encrypted = combined.slice(12);
+
+    const decrypted = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv },
+      await getStageEncryptionKey(env),
+      encrypted
+    );
+
+    return new TextDecoder().decode(decrypted);
+  } catch {
+    return null;
+  }
+}
+
 async function getActiveStageSession(db, token) {
   if (!token) return null;
 
@@ -308,61 +356,7 @@ try {
     // ROUTES PUBLIQUES
     // =================================
 
-    if (path === "public/concert" && method === "GET") {
-const concert = await env.DB.prepare(`
-  SELECT c.*
-  FROM stage_sessions ss
-  JOIN concerts c ON c.id = ss.concert_id
-  WHERE ss.ended_at IS NULL
-  ORDER BY ss.started_at DESC
-  LIMIT 1
-`).first();
-
-      if (!concert) {
-        return json({
-          concert: null,
-          songs: [],
-          suggestions: []
-        });
-      }
-
-      // Ne pas exposer les paroles ni les métadonnées
-      // privées dans la réponse destinée au public.
-
-      const songs = await env.DB.prepare(`
-  SELECT
- s.id,
-s.title,
-s.artist,
-s.body,
-cs.position,
-(
-  SELECT COUNT(*)
-  FROM votes v
-  WHERE v.concert_id = cs.concert_id
-    AND v.song_id = cs.song_id
-) AS heart_count
-FROM concert_songs cs
-  JOIN songs s ON s.id = cs.song_id
-  WHERE cs.concert_id = ?
-  ORDER BY cs.position
-`).bind(concert.id).all();
-
-      const suggestions = await env.DB.prepare(`
-        SELECT id, title, artist
-        FROM suggestions
-        WHERE concert_id = ?
-          AND status = 'approved'
-        ORDER BY created_at DESC
-      `).bind(concert.id).all();
-
-      return json({
-        concert,
-        songs: songs.results,
-        suggestions: suggestions.results
-      });
-    }
-
+   
     if (path === "public/suggest" && method === "POST") {
       const data = await readBody(request);
 const session = await getActiveStageSession(env.DB, data?.token);
@@ -596,99 +590,281 @@ const note = "";
       });
     }
 
-    if (!authorized(request, env)) {
+    if (!(await authorized(request, env))) {
       return fail("Accès privé.", 401);
     }
   if (!["GET", "HEAD", "OPTIONS"].includes(method) && !isSameOrigin(request)) {
       return fail("Origine non autorisée.", 403);
     }
       // Démarrer une session publique
-    if (path === "artist/stage/start" && method === "POST") {
-      const now = Math.floor(Date.now() / 1000);
-      const data = await readBody(request);
-      const name = String(data?.name || "").trim().slice(0, 120);
+   // Retrouver le concert public actuellement actif
+if (path === "artist/stage/current" && method === "GET") {
+  const active = await env.DB.prepare(`
+    SELECT
+      c.id AS concert_id,
+      c.name,
+      c.source_set_id,
+      s.id AS session_id,
+      s.token_encrypted,
+      s.current_song_id
+    FROM concerts c
+    JOIN stage_sessions s ON s.concert_id = c.id
+    WHERE c.is_active = 1
+      AND s.ended_at IS NULL
+    ORDER BY s.started_at DESC
+    LIMIT 1
+  `).first();
 
-      const songIds = Array.isArray(data?.song_ids)
-        ? [...new Set(data.song_ids.map(String))]
-        : [];
+  if (!active) {
+    return json({ active: false });
+  }
 
-      if (!name || !songIds.length) {
-        return fail("Nom du concert ou liste de chansons manquant.");
-      }
+  const token = await decryptStageToken(
+    active.token_encrypted,
+    env
+  );
 
-      if (songIds.length > 500) {
-        return fail("Trop de chansons pour ce concert.");
-      }
+  if (!token) {
+    return fail("Impossible de récupérer le QR code de ce concert.", 500);
+  }
 
-      const placeholders = songIds.map(() => "?").join(",");
-      const existing = await env.DB.prepare(`
-        SELECT id FROM songs
-        WHERE id IN (${placeholders})
-      `).bind(...songIds).all();
+  const songs = await env.DB.prepare(`
+    SELECT song_id
+    FROM concert_songs
+    WHERE concert_id = ?
+    ORDER BY position
+  `).bind(active.concert_id).all();
 
-      if ((existing.results || []).length !== songIds.length) {
-        return fail("Certaines chansons sont introuvables.");
-      }
+  return json({
+    active: true,
+    concert_id: active.concert_id,
+    session_id: active.session_id,
+    set_id: active.source_set_id,
+    name: active.name,
+    token,
+    current_song_id: active.current_song_id,
+    song_ids: (songs.results || []).map(song => song.song_id)
+  });
+}
+if (path === "artist/stage/start" && method === "POST") {
+  const now = Math.floor(Date.now() / 1000);
+  const data = await readBody(request);
 
-      const concertId = newId();
-      const sessionId = newId();
-      const token = newStageToken();
-      const tokenHash = await hashStageToken(token);
-      const expiresAt = 253402300799;
+  const setId = String(data?.set_id || "").trim();
+  const name = String(data?.name || "").trim().slice(0, 120);
 
-      const statements = [
-        env.DB.prepare(`
-          UPDATE stage_sessions
-          SET ended_at = ?
-          WHERE ended_at IS NULL
-        `).bind(now),
+  const songIds = Array.isArray(data?.song_ids)
+    ? [...new Set(data.song_ids.map(String))]
+    : [];
 
-        env.DB.prepare(`
-          UPDATE concerts SET is_active = 0
-        `),
+  if (!setId || !name || !songIds.length) {
+    return fail("Concert, nom ou liste de chansons manquant.");
+  }
+  const deletedSet = await env.DB.prepare(`
+    SELECT id FROM deleted_sets WHERE id = ?
+  `).bind(setId).first();
 
-        env.DB.prepare(`
-          INSERT INTO concerts (
-            id, name, is_active, suggestions_open, voting_open
-          )
-          VALUES (?, ?, 1, 0, 0)
-        `).bind(concertId, name)
-      ];
+  if (deletedSet) {
+    return fail("Cette liste a été supprimée. Recharge le carnet avant de démarrer le concert.", 404);
+  }
+  if (songIds.length > 500) {
+    return fail("Trop de chansons pour ce concert.");
+  }
 
-      songIds.forEach((songId, index) => {
-        statements.push(env.DB.prepare(`
-          INSERT INTO concert_songs
-            (concert_id, song_id, position)
-          VALUES (?, ?, ?)
-        `).bind(concertId, songId, index));
-      });
+  const placeholders = songIds.map(() => "?").join(",");
 
-      statements.push(env.DB.prepare(`
-        INSERT INTO stage_sessions (
-          id, concert_id, token_hash,
-          started_at, expires_at, updated_at
-        )
-        VALUES (?, ?, ?, ?, ?, ?)
-      `).bind(
-        sessionId,
-        concertId,
-        tokenHash,
-        now,
-        expiresAt,
-        now
-      ));
+  const existingSongs = await env.DB.prepare(`
+    SELECT id FROM songs
+    WHERE id IN (${placeholders})
+  `).bind(...songIds).all();
 
-      await env.DB.batch(statements);
+  if ((existingSongs.results || []).length !== songIds.length) {
+    return fail("Certaines chansons sont introuvables.");
+  }
 
-      return json({
-        ok: true,
-        concert_id: concertId,
-        session_id: sessionId,
-        token,
-        expires_at: expiresAt
-      }, 201);
+  // Rechercher une session active liée à cette liste de concerts.
+  const active = await env.DB.prepare(`
+    SELECT
+      c.id AS concert_id,
+      s.id AS session_id,
+      s.token_encrypted
+    FROM concerts c
+    JOIN stage_sessions s ON s.concert_id = c.id
+    WHERE c.source_set_id = ?
+      AND c.is_active = 1
+      AND s.ended_at IS NULL
+    ORDER BY s.started_at DESC
+    LIMIT 1
+  `).bind(setId).first();
+
+  // Si le concert existe déjà, retrouver son QR et actualiser ses chansons.
+  if (active) {
+    const token = await decryptStageToken(
+      active.token_encrypted,
+      env
+    );
+
+    if (!token) {
+      return fail(
+        "Le QR de cette ancienne session ne peut pas être récupéré. Termine-la puis démarre un nouveau concert."
+      );
     }
-  // Terminer une session publique
+
+    const statements = [
+      env.DB.prepare(`
+        UPDATE concerts
+        SET name = ?
+        WHERE id = ?
+      `).bind(name, active.concert_id),
+
+      env.DB.prepare(`
+        DELETE FROM concert_songs
+        WHERE concert_id = ?
+      `).bind(active.concert_id)
+    ];
+
+    songIds.forEach((songId, index) => {
+      statements.push(env.DB.prepare(`
+        INSERT INTO concert_songs
+          (concert_id, song_id, position)
+        VALUES (?, ?, ?)
+      `).bind(active.concert_id, songId, index));
+    });
+
+    statements.push(env.DB.prepare(`
+      UPDATE stage_sessions
+      SET current_song_id = CASE
+        WHEN current_song_id IN (${placeholders})
+        THEN current_song_id
+        ELSE NULL
+      END,
+      updated_at = ?
+      WHERE id = ?
+    `).bind(...songIds, now, active.session_id));
+
+    await env.DB.batch(statements);
+
+    return json({
+      ok: true,
+      concert_id: active.concert_id,
+      session_id: active.session_id,
+      token,
+      reused: true
+    });
+  }
+
+  // Aucun concert actif correspondant : créer une nouvelle session.
+  const concertId = newId();
+  const sessionId = newId();
+  const token = newStageToken();
+  const tokenHash = await hashStageToken(token);
+  const tokenEncrypted = await encryptStageToken(token, env);
+  const expiresAt = 253402300799;
+
+  const statements = [
+    env.DB.prepare(`
+      UPDATE stage_sessions
+      SET ended_at = ?
+      WHERE ended_at IS NULL
+    `).bind(now),
+
+    env.DB.prepare(`
+      UPDATE concerts SET is_active = 0
+    `),
+
+    env.DB.prepare(`
+      INSERT INTO concerts (
+        id, name, is_active, suggestions_open,
+        voting_open, source_set_id
+      )
+      VALUES (?, ?, 1, 0, 0, ?)
+    `).bind(concertId, name, setId)
+  ];
+
+  songIds.forEach((songId, index) => {
+    statements.push(env.DB.prepare(`
+      INSERT INTO concert_songs
+        (concert_id, song_id, position)
+      VALUES (?, ?, ?)
+    `).bind(concertId, songId, index));
+  });
+
+  statements.push(env.DB.prepare(`
+    INSERT INTO stage_sessions (
+      id, concert_id, token_hash, token_encrypted,
+      started_at, expires_at, updated_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).bind(
+    sessionId,
+    concertId,
+    tokenHash,
+    tokenEncrypted,
+    now,
+    expiresAt,
+    now
+  ));
+
+  await env.DB.batch(statements);
+
+  return json({
+    ok: true,
+    concert_id: concertId,
+    session_id: sessionId,
+    token,
+    expires_at: expiresAt,
+    reused: false
+  }, 201);
+}
+
+// Supprimer une liste de concert et fermer son accès public
+if (path === "artist/sets/delete" && method === "POST") {
+  const data = await readBody(request);
+  const setId = String(data?.set_id || "").trim();
+
+  if (!setId) {
+    return fail("Identifiant du concert manquant.");
+  }
+const now = Math.floor(Date.now() / 1000);
+
+await env.DB.prepare(`
+  INSERT OR IGNORE INTO deleted_sets (id, deleted_at)
+  VALUES (?, ?)
+`).bind(setId, now).run();
+ 
+  await env.DB.batch([
+    env.DB.prepare(`
+      UPDATE stage_sessions
+      SET ended_at = ?, is_playing = 0, updated_at = ?
+      WHERE ended_at IS NULL
+        AND concert_id IN (
+          SELECT id FROM concerts
+          WHERE source_set_id = ?
+        )
+    `).bind(now, now, setId),
+
+    env.DB.prepare(`
+      UPDATE concerts
+      SET is_active = 0
+      WHERE source_set_id = ?
+    `).bind(setId),
+
+    env.DB.prepare(`
+      DELETE FROM set_songs
+      WHERE set_id = ?
+    `).bind(setId),
+
+    env.DB.prepare(`
+      DELETE FROM sets
+      WHERE id = ?
+    `).bind(setId)
+  ]);
+
+  return json({ ok: true, deleted: true });
+}
+
+
+    // Terminer une session publique
     if (path === "artist/stage/stop" && method === "POST"){
     const now = Math.floor(Date.now() / 1000);
     const activeSession = await env.DB.prepare(`
@@ -862,11 +1038,19 @@ const note = "";
 
     // Récupérer les listes.
 
-    if (path === "artist/sets" && method === "GET") {
-      return json({
-        sets: await getSets(env.DB)
-      });
-    }
+   if (path === "artist/sets" && method === "GET") {
+  const [sets, deleted] = await Promise.all([
+    getSets(env.DB),
+    env.DB.prepare(`
+      SELECT id FROM deleted_sets
+    `).all()
+  ]);
+
+  return json({
+    sets,
+    deleted_ids: (deleted.results || []).map(row => row.id)
+  });
+}
 
     // Importer les listes et leurs chansons.
 
@@ -884,6 +1068,13 @@ const note = "";
       const statements = [];
 
       for (const set of data.sets) {
+const deleted = await env.DB.prepare(`
+  SELECT id FROM deleted_sets WHERE id = ?
+`).bind(String(set?.id || "")).first();
+
+if (deleted) {
+  continue;
+}
         if (
           !set ||
           !set.id ||
@@ -925,30 +1116,6 @@ const note = "";
             index
           ));
         });
-      }
-      // Supprimer du cloud les concerts absents de la liste reçue.
-      const keepIds = data.sets.map(set => String(set.id));
-
-      if (keepIds.length) {
-        const placeholders = keepIds.map(() => '?').join(', ');
-
-        statements.push(env.DB.prepare(`
-          DELETE FROM set_songs
-          WHERE set_id NOT IN (${placeholders})
-        `).bind(...keepIds));
-
-        statements.push(env.DB.prepare(`
-          DELETE FROM sets
-          WHERE id NOT IN (${placeholders})
-        `).bind(...keepIds));
-      } else {
-        statements.push(env.DB.prepare(`
-          DELETE FROM set_songs
-        `));
-
-        statements.push(env.DB.prepare(`
-          DELETE FROM sets
-        `));
       }
 
       if (statements.length > 1000) {
@@ -1011,50 +1178,42 @@ const note = "";
       }, 201);
     }
 
-    // Ouvrir ou fermer les suggestions et les votes.
+   // Ouvrir ou fermer les suggestions et les votes.
 
-    if (path === "artist/control" && method === "POST") {
-      const data = await readBody(request);
-      const now = Math.floor(Date.now() / 1000);
-const concert = await env.DB.prepare(`
-  SELECT c.*
-  FROM stage_sessions ss
-  JOIN concerts c ON c.id = ss.concert_id
-  WHERE ss.ended_at IS NULL
-  ORDER BY ss.started_at DESC
-  LIMIT 1
-`).first();
+if (path === "artist/control" && method === "POST") {
+  const data = await readBody(request);
+  const concert = await activeConcert(env.DB);
 
-      if (!concert) {
-        return fail("Aucun concert actif.", 404);
-      }
+  if (!concert) {
+    return fail("Aucun concert actif.", 404);
+  }
 
-      const allowed = [
-        "suggestions_open",
-        "voting_open"
-      ];
+  const allowed = [
+    "suggestions_open",
+    "voting_open"
+  ];
 
-      const updates = allowed.filter(
-        key => typeof data?.[key] === "boolean"
-      );
+  const updates = allowed.filter(
+    key => typeof data?.[key] === "boolean"
+  );
 
-      if (!updates.length) {
-        return fail("Aucun réglage valide.");
-      }
+  if (!updates.length) {
+    return fail("Aucun réglage valide.");
+  }
 
-      const sql = `
-        UPDATE concerts
-        SET ${updates.map(key => `${key} = ?`).join(", ")}
-        WHERE id = ?
-      `;
+  const sql = `
+    UPDATE concerts
+    SET ${updates.map(key => `${key} = ?`).join(", ")}
+    WHERE id = ?
+  `;
 
-      await env.DB.prepare(sql).bind(
-        ...updates.map(key => data[key] ? 1 : 0),
-        concert.id
-      ).run();
+  await env.DB.prepare(sql).bind(
+    ...updates.map(key => data[key] ? 1 : 0),
+    concert.id
+  ).run();
 
-      return json({ ok: true });
-    }
+  return json({ ok: true });
+}
 
     // Tableau de bord de l'artiste.
 
