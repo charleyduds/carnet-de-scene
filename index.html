@@ -1056,12 +1056,12 @@ $('#stage-start').onclick = async () => {
     };
   });
 
-  if ($('#addto')) {
-    $('#addto').onclick = () => {
-      L.push($('#pick').value);
-      sv();
-    };
-  }
+ if ($('#addto')) {
+  $('#addto').onclick = () => {
+    L.unshift($('#pick').value);
+    sv();
+  };
+}
 
   $('#ren').onclick = () => {
     const n = prompt('Nouveau nom', curSet.name);
