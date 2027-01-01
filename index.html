@@ -303,14 +303,19 @@ async function loadCloudData() {
   const remoteSongs = await api('artist/songs');
   const remoteSets = await api('artist/sets');
 
-const deletedIds = remoteSets.deleted_ids || [];
+  const deletedSongIds = remoteSongs.deleted_ids || [];
+  const deletedSetIds = remoteSets.deleted_ids || [];
 
-S.sets = S.sets.filter(
-  s => !deletedIds.includes(s.id)
-);
+  S.songs = S.songs.filter(
+    song => !deletedSongIds.includes(song.id)
+  );
 
-S.songs = mergeById(remoteSongs.songs, S.songs);
-S.sets = mergeById(remoteSets.sets, S.sets);
+  S.sets = S.sets.filter(
+    set => !deletedSetIds.includes(set.id)
+  );
+
+  S.songs = mergeById(remoteSongs.songs, S.songs);
+  S.sets = mergeById(remoteSets.sets, S.sets);
 
   save();
 }
@@ -392,14 +397,19 @@ async function init() {
 
     const remoteSets = await api('artist/sets');
 
+    const deletedSongIds = result.deleted_ids || [];
+    const deletedSetIds = remoteSets.deleted_ids || [];
+
+    S.songs = S.songs.filter(
+      song => !deletedSongIds.includes(song.id)
+    );
+
+    S.sets = S.sets.filter(
+      set => !deletedSetIds.includes(set.id)
+    );
+
     S.songs = mergeById(result.songs, S.songs);
-const deletedIds = remoteSets.deleted_ids || [];
-
-S.sets = S.sets.filter(
-  s => !deletedIds.includes(s.id)
-);
     S.sets = mergeById(remoteSets.sets, S.sets);
-
     // Retrouver le concert public déjà démarré.
     const current = await api('artist/stage/current');
 
@@ -481,19 +491,70 @@ function vList(){
   );
 
   $('#items').innerHTML=filtered.map(s=>`
-    <div class="song" data-id="${esc(s.id)}" tabindex="0">
-      <div>
-        <b>${esc(s.title)}</b>
-        <span>${esc(s.artist||'')}</span>
-      </div>
-      <span>${esc(s.cat||'')}</span>
+  <div class="song" data-id="${esc(s.id)}" tabindex="0">
+    <div>
+      <b>${esc(s.title)}</b>
+      <span>${esc(s.artist||'')}</span>
     </div>
-  `).join('') || '<p>Aucune chanson trouvée.</p>';
-
+    <span>${esc(s.cat||'')}</span>
+    <button
+      class="delete-song"
+      data-delete-id="${esc(s.id)}"
+      title="Supprimer cette chanson"
+      aria-label="Supprimer ${esc(s.title)}"
+      style="background:#b91c1c;color:white;padding:6px 10px;border-radius:8px"
+    >🗑️</button>
+  </div>
+`).join('') || '<p>Aucune chanson trouvée.</p>';
   document.querySelectorAll('.chip').forEach(e=>{
     e.onclick=()=>{filt=e.dataset.c;draw()};
   });
+  document.querySelectorAll('.delete-song').forEach(button => {
+    button.onclick = async event => {
+      event.stopPropagation();
 
+      const songId = button.dataset.deleteId;
+      const song = S.songs.find(s => s.id === songId);
+
+      if (!song) return;
+
+      if (!confirm(
+        `Supprimer définitivement « ${song.title} » ?\n\nElle sera également retirée de toutes les listes de concert.`
+      )) {
+        return;
+      }
+
+      button.disabled = true;
+
+      try {
+        await api('artist/song/delete', {
+          method: 'POST',
+          body: JSON.stringify({ id: songId })
+        });
+
+        S.songs = S.songs.filter(s => s.id !== songId);
+
+        S.sets.forEach(set => {
+          if (Array.isArray(set.ids)) {
+            set.ids = set.ids.filter(id => id !== songId);
+          }
+        });
+
+      mem = S;
+
+try {
+  localStorage.setItem(KEY, JSON.stringify(S));
+} catch (error) {
+  console.warn('Sauvegarde locale impossible', error);
+}
+
+draw();
+      } catch (error) {
+        button.disabled = false;
+        alert('Impossible de supprimer cette chanson : ' + error.message);
+      }
+    };
+  });
   document.querySelectorAll('.song').forEach(e=>{
     const go=()=>{
       curSet=null;
@@ -650,6 +711,9 @@ function vSets(){
     }
   };
 });
+ 
+
+  
   document.querySelectorAll('.song').forEach(e=>{
     const go=()=>{
       curSet=S.sets.find(s=>s.id===e.dataset.id);
@@ -1109,7 +1173,42 @@ $('#rm').onclick = async () => {
  $('#back').onclick=()=>{view='list';render()};
  $('#ok').onclick=()=>{const t=$('#t').value.trim(),x=$('#x').value;if(!t||!x.trim()){alert('Ajoute au moins un titre et le texte de la chanson.');return}
   cur.title=t;cur.artist=$('#a').value.trim();cur.cat=$('#g').value.trim();cur.text=x;if(isNew)S.songs.push(cur);save();view='list';render()};
- if($('#del'))$('#del').onclick=()=>{if(confirm('Supprimer cette chanson ?')){S.songs=S.songs.filter(s=>s.id!==cur.id);save();view='list';render()}}
+ if ($('#del')) {
+  $('#del').onclick = async () => {
+    if (!confirm(`Supprimer définitivement « ${cur.title} » ?`)) return;
+
+    try {
+      await api('artist/song/delete', {
+        method: 'POST',
+        body: JSON.stringify({ id: cur.id })
+      });
+
+      const songId = cur.id;
+      S.songs = S.songs.filter(s => s.id !== songId);
+
+      S.sets.forEach(set => {
+        if (Array.isArray(set.ids)) {
+          set.ids = set.ids.filter(id => id !== songId);
+        }
+      });
+
+      mem = S;
+
+      try {
+        localStorage.setItem(KEY, JSON.stringify(S));
+      } catch (error) {
+        console.warn('Sauvegarde locale impossible', error);
+      }
+
+      cur = null;
+      view = 'list';
+      render();
+
+    } catch (error) {
+      alert('Impossible de supprimer cette chanson : ' + error.message);
+    }
+  };
+}
 }
 
 function sheetHTML(){return cur.text.replace(/\r/g,'').split('\n').map(l=>isChordLine(l)?`<span class="c">${esc(l)}</span>`:esc(l)).join('\n')}
