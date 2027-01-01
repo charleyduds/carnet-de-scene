@@ -616,13 +616,7 @@ $('#file').onchange=async e=>{
         S.songs[index]={...S.songs[index],...x};
       }
     });
-S.sets.forEach(set => {
-  if (Array.isArray(set.ids)) {
-    set.ids = set.ids.filter(id =>
-      !deletedSongIds.includes(id)
-    );
-  }
-});
+
       (d.sets||[]).forEach(x=>{
       const index=S.sets.findIndex(s=>s.id===x.id);
 
