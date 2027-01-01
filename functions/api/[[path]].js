@@ -1129,7 +1129,16 @@ if (deleted) {
           return fail("Une liste possède des données invalides.");
         }
 
-        const songIds = [...new Set(set.ids.map(String))];
+       const deletedSongs = await env.DB.prepare(`
+  SELECT id FROM deleted_songs
+`).all();
+
+const deletedSongIds = new Set(
+  (deletedSongs.results || []).map(row => row.id)
+);
+
+const songIds = [...new Set(set.ids.map(String))]
+  .filter(id => !deletedSongIds.has(id));
 
         if (songIds.length > 500) {
           return fail("Une liste contient trop de chansons.");
