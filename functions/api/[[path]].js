@@ -1023,7 +1023,13 @@ await env.DB.prepare(`
   );
 
   const statements = [];
+const deletedSongs = await env.DB.prepare(`
+  SELECT id FROM deleted_songs
+`).all();
 
+const deletedSongIds = new Set(
+  (deletedSongs.results || []).map(row => row.id)
+);
   for (const song of data.songs) {
     if (!song || !song.id || !song.title) {
       return fail(
@@ -1109,7 +1115,13 @@ await env.DB.prepare(`
       if (data.sets.length > 200) {
         return fail("Trop de listes dans cet import.");
       }
+const deletedSongs = await env.DB.prepare(`
+  SELECT id FROM deleted_songs
+`).all();
 
+const deletedSongIds = new Set(
+  (deletedSongs.results || []).map(row => row.id)
+);
       const statements = [];
 
       for (const set of data.sets) {
@@ -1129,16 +1141,10 @@ if (deleted) {
           return fail("Une liste possède des données invalides.");
         }
 
-       const deletedSongs = await env.DB.prepare(`
-  SELECT id FROM deleted_songs
-`).all();
+    
 
-const deletedSongIds = new Set(
-  (deletedSongs.results || []).map(row => row.id)
-);
-
-const songIds = [...new Set(set.ids.map(String))]
-  .filter(id => !deletedSongIds.has(id));
+        const songIds = [...new Set(set.ids.map(String))]
+          .filter(id => !deletedSongIds.has(id));
 
         if (songIds.length > 500) {
           return fail("Une liste contient trop de chansons.");
