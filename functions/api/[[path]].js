@@ -816,7 +816,30 @@ if (path === "artist/stage/start" && method === "POST") {
     reused: false
   }, 201);
 }
+// Supprimer définitivement une chanson du carnet
+if (path === "artist/song/delete" && method === "POST") {
+  const data = await readBody(request);
+  const songId = String(data?.id || "").trim();
 
+  if (!songId) {
+    return fail("Identifiant de chanson manquant.");
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+
+  await env.DB.batch([
+    env.DB.prepare(`
+      INSERT OR IGNORE INTO deleted_songs (id, deleted_at)
+      VALUES (?, ?)
+    `).bind(songId, now),
+
+    env.DB.prepare(`
+      DELETE FROM songs WHERE id = ?
+    `).bind(songId)
+  ]);
+
+  return json({ ok: true, deleted: true });
+}
 // Supprimer une liste de concert et fermer son accès public
 if (path === "artist/sets/delete" && method === "POST") {
   const data = await readBody(request);
@@ -954,88 +977,110 @@ await env.DB.prepare(`
     }
     // Récupérer toutes les chansons.
 
-    if (path === "artist/songs" && method === "GET") {
-      const result = await env.DB.prepare(`
-        SELECT
-          id, title, artist, category, body, speed, extra_json
-        FROM songs
-        ORDER BY sort_title
-      `).all();
+ if (path === "artist/songs" && method === "GET") {
+  const [result, deleted] = await Promise.all([
+    env.DB.prepare(`
+      SELECT
+        id, title, artist, category, body, speed, extra_json
+      FROM songs
+      WHERE id NOT IN (
+        SELECT id FROM deleted_songs
+      )
+      ORDER BY sort_title
+    `).all(),
 
-      return json({
-        songs: (result.results || []).map(restoreSong)
-      });
-    }
+    env.DB.prepare(`
+      SELECT id FROM deleted_songs
+    `).all()
+  ]);
+
+  return json({
+    songs: (result.results || []).map(restoreSong),
+    deleted_ids: (deleted.results || []).map(row => row.id)
+  });
+}
 
     // Importer les chansons en conservant
     // les champs supplémentaires du carnet.
 
-    if (path === "artist/songs" && method === "POST") {
-      const data = await readBody(request);
+ if (path === "artist/songs" && method === "POST") {
+  const data = await readBody(request);
 
-      if (!Array.isArray(data?.songs)) {
-        return fail("Liste de chansons invalide.");
-      }
+  if (!Array.isArray(data?.songs)) {
+    return fail("Liste de chansons invalide.");
+  }
 
-      if (data.songs.length > 500) {
-        return fail("Trop de chansons dans cet import.");
-      }
-     
-      const statements = [];
+  if (data.songs.length > 500) {
+    return fail("Trop de chansons dans cet import.");
+  }
 
-      for (const song of data.songs) {
-        if (!song || !song.id || !song.title) {
-          return fail(
-            "Une chanson ne possède pas d'identifiant ou de titre."
-          );
-        }
+  const deleted = await env.DB.prepare(`
+    SELECT id FROM deleted_songs
+  `).all();
 
-        const speed = Number.isInteger(song.speed)
-          ? song.speed
-          : null;
+  const deletedIds = new Set(
+    (deleted.results || []).map(row => row.id)
+  );
 
-        statements.push(env.DB.prepare(`
-          INSERT INTO songs (
-            id,
-            title,
-            artist,
-            category,
-            body,
-            sort_title,
-            speed,
-            extra_json
-          )
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT(id) DO UPDATE SET
-            title = excluded.title,
-            artist = excluded.artist,
-            category = excluded.category,
-            body = excluded.body,
-            sort_title = excluded.sort_title,
-            speed = excluded.speed,
-            extra_json = excluded.extra_json
-        `).bind(
-          String(song.id),
-          String(song.title).slice(0, 160),
-          String(song.artist || "").slice(0, 160),
-          String(song.cat || "").slice(0, 80),
-          String(song.text ?? ""),
-          String(song.title).toLocaleLowerCase("fr"),
-          speed,
-          songExtra(song)
-        ));
-      }
+  const statements = [];
 
-      if (statements.length) {
-        await env.DB.batch(statements);
-      }
-
-      return json({
-        ok: true,
-        imported: statements.length
-      });
+  for (const song of data.songs) {
+    if (!song || !song.id || !song.title) {
+      return fail(
+        "Une chanson ne possède pas d'identifiant ou de titre."
+      );
     }
 
+    // Ne jamais réintroduire une chanson supprimée.
+    if (deletedIds.has(String(song.id))) {
+      continue;
+    }
+
+    const speed = Number.isInteger(song.speed)
+      ? song.speed
+      : null;
+
+    statements.push(env.DB.prepare(`
+      INSERT INTO songs (
+        id,
+        title,
+        artist,
+        category,
+        body,
+        sort_title,
+        speed,
+        extra_json
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        title = excluded.title,
+        artist = excluded.artist,
+        category = excluded.category,
+        body = excluded.body,
+        sort_title = excluded.sort_title,
+        speed = excluded.speed,
+        extra_json = excluded.extra_json
+    `).bind(
+      String(song.id),
+      String(song.title).slice(0, 160),
+      String(song.artist || "").slice(0, 160),
+      String(song.cat || "").slice(0, 80),
+      String(song.text ?? ""),
+      String(song.title).toLocaleLowerCase("fr"),
+      speed,
+      songExtra(song)
+    ));
+  }
+
+  if (statements.length) {
+    await env.DB.batch(statements);
+  }
+
+  return json({
+    ok: true,
+    imported: statements.length
+  });
+}
     // Récupérer les listes.
 
    if (path === "artist/sets" && method === "GET") {
