@@ -601,9 +601,13 @@ $('#imp').onclick=()=>$('#file').click();
 
 $('#file').onchange=async e=>{
   try{
-    const d=JSON.parse(await e.target.files[0].text());
+  const remote = await api('artist/songs');
+  const deletedSongIds = remote.deleted_ids || [];
+  const d=JSON.parse(await e.target.files[0].text());
 
-    (Array.isArray(d)?d:d.songs).forEach(x=>{
+    (Array.isArray(d)?d:d.songs)
+  .filter(x => !deletedSongIds.includes(x.id))
+  .forEach(x=>{
       const index=S.songs.findIndex(s=>s.id===x.id);
 
       if(index===-1){
@@ -612,14 +616,28 @@ $('#file').onchange=async e=>{
         S.songs[index]={...S.songs[index],...x};
       }
     });
-
-    (d.sets||[]).forEach(x=>{
+S.sets.forEach(set => {
+  if (Array.isArray(set.ids)) {
+    set.ids = set.ids.filter(id =>
+      !deletedSongIds.includes(id)
+    );
+  }
+});
+      (d.sets||[]).forEach(x=>{
       const index=S.sets.findIndex(s=>s.id===x.id);
 
       if(index===-1){
         S.sets.push(x);
       }else{
         S.sets[index]={...S.sets[index],...x};
+      }
+    });
+
+    S.sets.forEach(set => {
+      if (Array.isArray(set.ids)) {
+        set.ids = set.ids.filter(id =>
+          !deletedSongIds.includes(id)
+        );
       }
     });
 
